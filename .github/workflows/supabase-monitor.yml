@@ -1,0 +1,57 @@
+name: Supabase Health Monitor
+
+on:
+  schedule:
+    # 02:47 UTC = 08:17 AM IST daily
+    - cron: '47 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: supabase-health-monitor-dispatch
+  cancel-in-progress: false
+
+jobs:
+  run-monitoring:
+    name: Dispatch Monitoring Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Validate workflow configuration
+        env:
+          MONITOR_ENDPOINT: ${{ vars.MONITOR_ENDPOINT }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$MONITOR_ENDPOINT" ]; then
+            echo "Error: Repository variable MONITOR_ENDPOINT is not configured." >&2
+            exit 1
+          fi
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Error: Repository secret CRON_SECRET is not configured." >&2
+            exit 1
+          fi
+
+      - name: Trigger monitoring endpoint
+        env:
+          MONITOR_ENDPOINT: ${{ vars.MONITOR_ENDPOINT }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          http_code=$(curl -sS -o "$response_file" -w "%{http_code}" \
+            --max-time 90 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            "$MONITOR_ENDPOINT")
+
+          echo "Monitoring endpoint returned HTTP $http_code"
+
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            echo "Monitoring execution failed with HTTP $http_code" >&2
+            cat "$response_file" >&2
+            rm -f "$response_file"
+            exit 1
+          fi
+
+          rm -f "$response_file"

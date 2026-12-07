@@ -1,0 +1,6 @@
+{
+  "name": "Supabase Health Monitor",
+  "description": "Centralized read-only health monitoring, connectivity tracking, and automated scheduling for multiple Supabase PostgreSQL projects.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
