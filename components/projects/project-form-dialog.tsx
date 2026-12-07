@@ -425,10 +425,11 @@ export function ProjectFormDialog({
           </div>
         )}
 
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
           <Button
             type="button"
             variant="outline"
+            className="w-full sm:w-auto"
             onClick={handleTestConnection}
             disabled={testing || (!isSystem && (!projectUrl || !monitoringTable || (!editingProject && !anonKey)))}
           >
@@ -436,11 +437,11 @@ export function ProjectFormDialog({
             <span>{testing ? 'Testing...' : 'Test Connection'}</span>
           </Button>
 
-          <div className="flex items-center gap-3">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+          <div className="flex flex-wrap-reverse sm:flex-row items-center justify-end gap-2.5 sm:gap-3">
+            <Button type="button" variant="outline" className="flex-1 sm:flex-initial" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" variant="accent" disabled={saving}>
+            <Button type="submit" variant="accent" className="flex-1 sm:flex-initial" disabled={saving}>
               {saving ? 'Saving...' : editingProject ? 'Save Changes' : 'Register Project'}
             </Button>
           </div>

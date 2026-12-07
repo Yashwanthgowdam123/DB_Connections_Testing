@@ -273,8 +273,8 @@ function ProjectsPageInner() {
       <div className="space-y-6">
         {/* Filters Bar */}
         <Card>
-          <CardContent className="p-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <CardContent className="p-3.5 sm:p-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
               <div className="relative">
                 <Search
                   className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none"
@@ -385,7 +385,7 @@ function ProjectsPageInner() {
             ) : (
               <>
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full min-w-[920px] text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
                         <th className="py-3 pl-6 pr-3">
@@ -559,13 +559,13 @@ function ProjectsPageInner() {
                   </table>
                 </div>
 
-                <div className="px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                <div className="px-4 sm:px-6 py-3.5 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row flex-wrap sm:items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
                   <span className="tabular-nums">
                     Showing {(currentPage - 1) * pageSize + 1}–
                     {Math.min(currentPage * pageSize, filteredProjects.length)} of{' '}
                     {filteredProjects.length} projects
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"

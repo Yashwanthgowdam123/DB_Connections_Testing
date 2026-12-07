@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { JetBrains_Mono, Manrope } from 'next/font/google';
 import { AppProviders } from '@/components/providers';
 import './globals.css';
@@ -16,6 +16,12 @@ const jetbrainsMono = JetBrains_Mono({
   variable: '--font-mono',
   display: 'swap',
 });
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
 
 export const metadata: Metadata = {
   title: 'Supabase Health Monitor',
@@ -40,7 +46,7 @@ export default function RootLayout({
       className={`${manrope.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
-      <body className="min-h-screen bg-[var(--background)] text-[var(--foreground)] antialiased">
+      <body className="min-h-dvh bg-[var(--background)] text-[var(--foreground)] antialiased">
         <AppProviders>{children}</AppProviders>
       </body>
     </html>

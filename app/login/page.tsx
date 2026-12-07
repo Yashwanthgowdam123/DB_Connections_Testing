@@ -276,13 +276,13 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[var(--background)] text-[var(--foreground)]">
-      <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 flex items-center justify-between">
-        <div className="flex items-center gap-2.5 font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
-          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900">
+    <div className="min-h-dvh flex flex-col bg-[var(--background)] text-[var(--foreground)]">
+      <header className="min-h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-6 py-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 font-semibold text-slate-900 dark:text-slate-100 min-w-0">
+          <span className="flex h-8 w-8 items-center justify-center rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900 shrink-0">
             <Database className="h-4 w-4" aria-hidden="true" />
           </span>
-          <span className="text-sm">Supabase Health Monitor</span>
+          <span className="text-sm truncate">Supabase Health Monitor</span>
         </div>
 
         <Button
@@ -296,8 +296,8 @@ export default function LoginPage() {
         </Button>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-8">
-        <div className="w-full max-w-md space-y-6">
+      <main className="flex-1 flex items-center justify-center p-3.5 sm:p-8">
+        <div className="w-full max-w-md space-y-5 my-auto">
           {loadingSession ? (
             <Card>
               <CardHeader>
@@ -409,7 +409,7 @@ export default function LoginPage() {
                         placeholder="000000"
                         value={otp}
                         onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className="font-mono text-center text-lg tracking-[0.35em] tabular-nums"
+                        className="font-mono text-center text-lg tracking-[0.22em] sm:tracking-[0.35em] tabular-nums"
                       />
                     </div>
 
@@ -503,7 +503,7 @@ export default function LoginPage() {
                         placeholder="000000"
                         value={totpCode}
                         onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                        className="font-mono text-center text-lg tracking-[0.35em] tabular-nums"
+                        className="font-mono text-center text-lg tracking-[0.22em] sm:tracking-[0.35em] tabular-nums"
                       />
                     </div>
 
@@ -544,7 +544,7 @@ export default function LoginPage() {
                           onChange={(e) =>
                             setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))
                           }
-                          className="font-mono text-center text-lg tracking-[0.35em] tabular-nums"
+                          className="font-mono text-center text-lg tracking-[0.22em] sm:tracking-[0.35em] tabular-nums"
                         />
                       </div>
                     ) : (
@@ -609,7 +609,7 @@ export default function LoginPage() {
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs tabular-nums">
+                    <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs tabular-nums">
                       {recoveryCodes.map((code) => (
                         <div
                           key={code}
@@ -620,11 +620,11 @@ export default function LoginPage() {
                       ))}
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                       <Button
                         type="button"
                         variant="outline"
-                        className="flex-1"
+                        className="w-full sm:flex-1"
                         onClick={handleCopyRecoveryCodes}
                       >
                         {copiedCodes ? (
@@ -643,7 +643,7 @@ export default function LoginPage() {
                       <Button
                         type="button"
                         variant="accent"
-                        className="flex-1"
+                        className="w-full sm:flex-1"
                         onClick={() => router.replace('/dashboard')}
                       >
                         Continue to Dashboard

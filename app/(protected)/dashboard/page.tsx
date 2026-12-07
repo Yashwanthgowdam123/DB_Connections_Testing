@@ -120,10 +120,10 @@ export default function DashboardPage() {
         {/* Primary Summary Metrics */}
         <section aria-label="Monitoring summary metrics">
           {loading ? (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               {Array.from({ length: 8 }).map((_, idx) => (
                 <Card key={idx}>
-                  <CardContent className="p-5 space-y-2">
+                  <CardContent className="p-4 sm:p-5 space-y-2">
                     <Skeleton className="h-3.5 w-28" />
                     <Skeleton className="h-7 w-14" />
                   </CardContent>
@@ -131,7 +131,7 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <KpiTile label="Total Supabase Accounts" value={data?.counts.totalAccounts ?? 0} />
               <KpiTile label="Total Registered Projects" value={data?.counts.totalProjects ?? 0} />
               <KpiTile
@@ -178,9 +178,9 @@ export default function DashboardPage() {
 
         {/* Operational Telemetry Strip */}
         <section aria-label="Operational telemetry">
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
             <Card>
-              <CardContent className="p-5">
+              <CardContent className="p-4 sm:p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">Average Response Time</p>
                 <p className="mt-1.5 text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {loading ? '—' : formatDurationMs(data?.metrics.averageResponseTimeMs)}
@@ -188,7 +188,7 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-5">
+              <CardContent className="p-4 sm:p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Last Successful Database Query
                 </p>
@@ -198,7 +198,7 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-5">
+              <CardContent className="p-4 sm:p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Next Scheduled Monitoring Time
                 </p>
@@ -208,7 +208,7 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
             <Card>
-              <CardContent className="p-5">
+              <CardContent className="p-4 sm:p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">Observed Scheduler Health</p>
                 <p
                   className={`mt-1.5 text-sm font-semibold ${
@@ -224,7 +224,7 @@ export default function DashboardPage() {
                       : 'Unknown'}
                 </p>
                 {data && (
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 truncate">
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
                     {data.metrics.schedulerHealthNote}
                   </p>
                 )}
@@ -237,10 +237,10 @@ export default function DashboardPage() {
         {!loading && data && <OverviewCharts trend={data.availabilityTrend} />}
 
         {/* Projects Requiring Attention & Recent Executions */}
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
+          <Card className="min-w-0">
+            <CardHeader className="px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+              <div className="min-w-0">
                 <CardTitle>Projects Requiring Attention</CardTitle>
                 <CardDescription>
                   Enabled projects reporting connectivity, credential, or permission issues.
@@ -256,12 +256,12 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent className="p-0">
               {loading ? (
-                <div className="p-6 space-y-3">
+                <div className="p-4 sm:p-6 space-y-3">
                   <Skeleton className="h-10 w-full" />
                   <Skeleton className="h-10 w-full" />
                 </div>
               ) : !data || data.attentionProjects.length === 0 ? (
-                <div className="p-6 text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-4 sm:p-6 text-xs text-slate-500 dark:text-slate-400">
                   All enabled projects are healthy or awaiting their initial check.
                 </div>
               ) : (
@@ -269,7 +269,7 @@ export default function DashboardPage() {
                   {data.attentionProjects.map((project) => (
                     <div
                       key={project.id}
-                      className="px-6 py-3.5 flex items-start justify-between gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                      className="px-4 sm:px-6 py-3.5 flex flex-col min-[420px]:flex-row items-start justify-between gap-2.5 sm:gap-4 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                     >
                       <div className="min-w-0 space-y-1">
                         <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-slate-100">
@@ -297,9 +297,9 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between">
-              <div>
+          <Card className="min-w-0">
+            <CardHeader className="px-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+              <div className="min-w-0">
                 <CardTitle>Recent Monitoring Executions</CardTitle>
                 <CardDescription>
                   Latest read-only database probes across registered Supabase projects.
@@ -315,25 +315,25 @@ export default function DashboardPage() {
             </CardHeader>
             <CardContent className="p-0">
               {loading ? (
-                <div className="p-6 space-y-3">
+                <div className="p-4 sm:p-6 space-y-3">
                   <Skeleton className="h-10 w-full" />
                   <Skeleton className="h-10 w-full" />
                   <Skeleton className="h-10 w-full" />
                 </div>
               ) : !data || data.recentExecutions.length === 0 ? (
-                <div className="p-6 text-xs text-slate-500 dark:text-slate-400">
+                <div className="p-4 sm:p-6 text-xs text-slate-500 dark:text-slate-400">
                   No executions recorded yet. Click &ldquo;Run All Checks&rdquo; to verify connectivity.
                 </div>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
+                  <table className="w-full min-w-[540px] text-left border-collapse">
                     <thead>
                       <tr className="border-b border-slate-100 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
-                        <th className="py-2.5 pl-6 pr-3">Project</th>
+                        <th className="py-2.5 pl-4 sm:pl-6 pr-3">Project</th>
                         <th className="py-2.5 px-3">Type</th>
                         <th className="py-2.5 px-3">Status</th>
                         <th className="py-2.5 px-3 text-right">Latency</th>
-                        <th className="py-2.5 pl-3 pr-6 text-right">Timestamp</th>
+                        <th className="py-2.5 pl-3 pr-4 sm:pr-6 text-right">Timestamp</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
@@ -342,7 +342,7 @@ export default function DashboardPage() {
                           key={log.id}
                           className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                         >
-                          <td className="py-2.5 pl-6 pr-3 font-medium text-slate-900 dark:text-slate-100 max-w-[160px] truncate">
+                          <td className="py-2.5 pl-4 sm:pl-6 pr-3 font-medium text-slate-900 dark:text-slate-100 max-w-[160px] truncate">
                             {log.projectName}
                           </td>
                           <td className="py-2.5 px-3 text-slate-500 dark:text-slate-400 capitalize">
@@ -354,7 +354,7 @@ export default function DashboardPage() {
                           <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {formatDurationMs(log.responseTimeMs)}
                           </td>
-                          <td className="py-2.5 pl-3 pr-6 text-right tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                          <td className="py-2.5 pl-3 pr-4 sm:pr-6 text-right tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                             {formatTimestamp(log.startedAt, tz)}
                           </td>
                         </tr>
@@ -368,7 +368,7 @@ export default function DashboardPage() {
         </div>
 
         {/* Scope & Accuracy Notice */}
-        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-5 py-4 flex items-start gap-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 sm:px-5 py-4 flex items-start gap-3 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
           <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
           <div>
             Health statuses reflect direct read-only database query connectivity observed by this monitor
@@ -392,8 +392,8 @@ function KpiTile({
 }) {
   return (
     <Card>
-      <CardContent className="p-5">
-        <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{label}</p>
+      <CardContent className="p-4 sm:p-5">
+        <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug">{label}</p>
         <p
           className={`mt-2 text-2xl font-semibold font-mono tabular-nums ${
             valueClass ?? 'text-slate-900 dark:text-slate-100'

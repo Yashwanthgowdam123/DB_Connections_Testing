@@ -193,17 +193,33 @@ export async function getServerComponentSession(): Promise<ActiveSession | null>
 }
 
 export function verifyRequestOrigin(req: NextRequest): boolean {
-  const origin = req.headers.get('origin');
-  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
-  if (!origin || !host) {
+  const rawHost = req.headers.get('x-forwarded-host') ?? req.headers.get('host');
+  const host = rawHost?.split(',')[0]?.trim().toLowerCase();
+  if (!host) {
     return true;
   }
-  try {
-    const originHost = new URL(origin).host.toLowerCase();
-    return originHost === host.toLowerCase();
-  } catch {
-    return false;
+
+  const origin = req.headers.get('origin');
+  if (origin) {
+    try {
+      const originHost = new URL(origin).host.toLowerCase();
+      return originHost === host;
+    } catch {
+      return false;
+    }
   }
+
+  const referer = req.headers.get('referer');
+  if (referer) {
+    try {
+      const refererHost = new URL(referer).host.toLowerCase();
+      return refererHost === host;
+    } catch {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function verifyCsrfHeader(req: NextRequest, session: ActiveSession): boolean {

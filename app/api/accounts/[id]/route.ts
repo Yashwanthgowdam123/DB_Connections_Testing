@@ -80,10 +80,14 @@ export async function DELETE(
 
   const supabase = getAppSupabaseClient();
 
-  const { count } = await supabase
+  const { count, error: countError } = await supabase
     .from('supabase_projects')
     .select('id', { count: 'exact', head: true })
     .eq('account_id', id);
+
+  if (countError) {
+    return NextResponse.json({ error: 'Unable to verify linked projects for this account.' }, { status: 500 });
+  }
 
   if ((count ?? 0) > 0) {
     return NextResponse.json(

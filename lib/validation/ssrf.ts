@@ -1,3 +1,4 @@
+import dns from 'dns/promises';
 import net from 'net';
 
 const SUPABASE_HOST_REGEX = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.supabase\.(co|in)$/i;
@@ -37,14 +38,30 @@ export function isPrivateOrReservedIp(ip: string): boolean {
     const lower = ip.toLowerCase();
     if (lower === '::1' || lower === '::') return true;
     if (lower.startsWith('fc') || lower.startsWith('fd')) return true; // Unique local fc00::/7
-    if (lower.startsWith('fe80:')) return true; // Link-local fe80::/10
+    if (lower.startsWith('fe8') || lower.startsWith('fe9') || lower.startsWith('fea') || lower.startsWith('feb')) {
+      return true; // Link-local fe80::/10
+    }
+    if (lower.startsWith('ff')) return true; // Multicast ff00::/8
     if (lower.startsWith('::ffff:')) {
       const mappedV4 = lower.slice('::ffff:'.length);
       if (net.isIP(mappedV4) === 4) {
         return isPrivateOrReservedIp(mappedV4);
       }
+      // Check hex-encoded IPv4-mapped form e.g. ::ffff:7f00:1
+      const hexParts = mappedV4.split(':');
+      if (hexParts.length === 2) {
+        const hi = Number.parseInt(hexParts[0], 16);
+        const lo = Number.parseInt(hexParts[1], 16);
+        if (!Number.isNaN(hi) && !Number.isNaN(lo)) {
+          const dotted = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+          if (net.isIP(dotted) === 4) {
+            return isPrivateOrReservedIp(dotted);
+          }
+        }
+      }
+      return true;
     }
-    return true; // Reject IPv6 literals altogether for Supabase domains
+    return false;
   }
 
   return false;
@@ -113,4 +130,24 @@ export function validateSupabaseProjectUrl(rawUrl: string): {
     valid: true,
     normalizedUrl: `https://${hostname}`,
   };
+}
+
+export async function assertSafeResolvedTarget(urlString: string): Promise<void> {
+  const parsed = new URL(urlString);
+  const hostname = parsed.hostname.toLowerCase();
+  const originValidation = validateSupabaseProjectUrl(`https://${hostname}`);
+  if (!originValidation.valid) {
+    throw new Error(originValidation.error ?? 'Blocked outbound target URL.');
+  }
+
+  const records = await dns.lookup(hostname, { all: true, verbatim: true });
+  if (!records || records.length === 0) {
+    throw new Error('Unable to resolve target hostname.');
+  }
+
+  for (const record of records) {
+    if (isPrivateOrReservedIp(record.address)) {
+      throw new Error('Target hostname resolved to a private or reserved network address.');
+    }
+  }
 }

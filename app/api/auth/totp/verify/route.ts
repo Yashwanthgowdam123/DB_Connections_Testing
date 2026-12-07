@@ -6,12 +6,26 @@ import {
   revokeSessionById,
 } from '@/lib/auth/session';
 import { verifyTotpCode } from '@/lib/auth/totp';
+import { checkSlidingWindowRateLimit, extractClientIp } from '@/lib/security/rate-limit';
 import { totpVerifySchema } from '@/lib/validation/schemas';
 
 export async function POST(req: NextRequest) {
   const auth = await requireApiSession(req, { allowPreAuth: true, requireCsrf: true });
   if (!auth.ok) {
     return auth.response;
+  }
+
+  const ipRate = checkSlidingWindowRateLimit({
+    bucket: 'auth-verify-totp',
+    key: extractClientIp(req),
+    maxRequests: 20,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!ipRate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many verification attempts. Please wait before trying again.' },
+      { status: 429, headers: { 'Retry-After': String(ipRate.retryAfterSeconds) } }
+    );
   }
 
   try {

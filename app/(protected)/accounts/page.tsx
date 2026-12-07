@@ -175,16 +175,16 @@ export default function AccountsPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full min-w-[680px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
-                      <th className="py-3 pl-6 pr-4">Account Name</th>
+                      <th className="py-3 pl-4 sm:pl-6 pr-4">Account Name</th>
                       <th className="py-3 px-4">Linked Email</th>
                       <th className="py-3 px-4">Description</th>
                       <th className="py-3 px-4 text-right">Projects</th>
                       <th className="py-3 px-4">Created</th>
                       <th className="py-3 px-4">Updated</th>
-                      <th className="py-3 pl-4 pr-6 text-right">Actions</th>
+                      <th className="py-3 pl-4 pr-4 sm:pr-6 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
@@ -299,7 +299,7 @@ export default function AccountsPage() {
             />
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className="flex flex-wrap-reverse sm:flex-row items-center justify-end gap-2.5 sm:gap-3 pt-2">
             <Button type="button" variant="outline" onClick={() => setFormOpen(false)}>
               Cancel
             </Button>

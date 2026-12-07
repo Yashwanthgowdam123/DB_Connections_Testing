@@ -260,6 +260,16 @@ export async function verifyAndConsumeRecoveryCode(
   remainingCount?: number;
 }> {
   const security = await getOrCreateAdminSecurity(adminEmail);
+  const supabase = getAppSupabaseClient();
+  const now = new Date();
+
+  if (security.totp_locked_until && new Date(security.totp_locked_until).getTime() > now.getTime()) {
+    return {
+      ok: false,
+      status: 429,
+      message: 'Too many failed verification attempts. Please wait a few minutes and try again.',
+    };
+  }
 
   if (!security.totp_enabled) {
     return {
@@ -269,13 +279,31 @@ export async function verifyAndConsumeRecoveryCode(
     };
   }
 
-  const normalized = normalizeRecoveryCode(submittedCode);
-  if (normalized.length < 8) {
+  const recordFailure = async (message: string) => {
+    const nextFailures = (security.failed_totp_attempts ?? 0) + 1;
+    const lockedUntil =
+      nextFailures >= MAX_TOTP_ATTEMPTS
+        ? new Date(now.getTime() + TOTP_LOCKOUT_MS).toISOString()
+        : null;
+
+    await supabase
+      .from('admin_security')
+      .update({
+        failed_totp_attempts: nextFailures,
+        totp_locked_until: lockedUntil,
+      })
+      .eq('id', security.id);
+
     return {
       ok: false,
       status: 401,
-      message: 'Invalid recovery code.',
+      message,
     };
+  };
+
+  const normalized = normalizeRecoveryCode(submittedCode);
+  if (normalized.length < 8) {
+    return recordFailure('Invalid recovery code.');
   }
 
   const candidateHash = hmacDigest(normalized, 'recovery-hmac-v1');
@@ -292,15 +320,10 @@ export async function verifyAndConsumeRecoveryCode(
   }
 
   if (matchedIndex === -1) {
-    return {
-      ok: false,
-      status: 401,
-      message: 'Invalid or already used recovery code.',
-    };
+    return recordFailure('Invalid or already used recovery code.');
   }
 
   const remainingHashes = storedHashes.filter((_, idx) => idx !== matchedIndex);
-  const supabase = getAppSupabaseClient();
 
   const { error } = await supabase
     .from('admin_security')

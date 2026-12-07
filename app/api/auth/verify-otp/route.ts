@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getEnvReadiness } from '@/lib/env';
 import { verifyEmailOtp } from '@/lib/auth/otp';
-import { attachSessionCookie, createServerSession } from '@/lib/auth/session';
+import {
+  attachSessionCookie,
+  createServerSession,
+  verifyRequestOrigin,
+} from '@/lib/auth/session';
+import { checkSlidingWindowRateLimit, extractClientIp } from '@/lib/security/rate-limit';
 import { emailOtpVerifySchema } from '@/lib/validation/schemas';
 
 export async function POST(req: NextRequest) {
@@ -10,6 +15,23 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Server environment variables are not fully configured.' },
       { status: 503 }
+    );
+  }
+
+  if (!verifyRequestOrigin(req)) {
+    return NextResponse.json({ error: 'Invalid request origin.' }, { status: 403 });
+  }
+
+  const ipRate = checkSlidingWindowRateLimit({
+    bucket: 'auth-verify-otp',
+    key: extractClientIp(req),
+    maxRequests: 25,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!ipRate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many verification attempts. Please wait a few minutes and try again.' },
+      { status: 429, headers: { 'Retry-After': String(ipRate.retryAfterSeconds) } }
     );
   }
 

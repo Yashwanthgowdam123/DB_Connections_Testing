@@ -4,10 +4,22 @@ import { getAppSupabaseClient } from '@/lib/supabase/server';
 import { uuidParamSchema } from '@/lib/validation/schemas';
 import type { ExecutionType, HealthStatus, MonitoringLogDTO } from '@/types';
 
-function escapeCsvCell(value: string | number | null | undefined): string {
+const ALLOWED_STATUSES: ReadonlySet<string> = new Set([
+  'healthy',
+  'unreachable',
+  'auth_failed',
+  'permission_denied',
+  'config_error',
+  'possibly_paused',
+  'unknown',
+  'disabled',
+  'pending',
+]);
+
+export function escapeCsvCell(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return '';
   let str = String(value);
-  if (/^[=+\-@\t\r]/.test(str)) {
+  if (/^\s*[=+\-@\t\r]/.test(str)) {
     str = `'${str}`;
   }
   if (/[",\n\r]/.test(str)) {
@@ -15,6 +27,14 @@ function escapeCsvCell(value: string | number | null | undefined): string {
   }
   return str;
 }
+
+const CSV_SECURITY_HEADERS = {
+  'Content-Type': 'text/csv; charset=utf-8',
+  'Content-Disposition': 'attachment; filename="monitoring-history.csv"',
+  'Cache-Control': 'no-store, no-cache, must-revalidate, private',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+} as const;
 
 export async function GET(req: NextRequest) {
   const auth = await requireApiSession(req);
@@ -39,6 +59,36 @@ export async function GET(req: NextRequest) {
   }
   if (accountId && !uuidParamSchema.safeParse(accountId).success) {
     return NextResponse.json({ error: 'Invalid account filter.' }, { status: 400 });
+  }
+  if (status && !ALLOWED_STATUSES.has(status)) {
+    return NextResponse.json({ error: 'Invalid status filter.' }, { status: 400 });
+  }
+  if (executionType && executionType !== 'scheduled' && executionType !== 'manual') {
+    return NextResponse.json({ error: 'Invalid execution type filter.' }, { status: 400 });
+  }
+  if (format !== 'json' && format !== 'csv') {
+    return NextResponse.json({ error: 'Invalid export format.' }, { status: 400 });
+  }
+
+  let parsedDateFrom: Date | null = null;
+  if (dateFrom) {
+    const candidate = new Date(dateFrom);
+    if (Number.isNaN(candidate.getTime())) {
+      return NextResponse.json({ error: 'Invalid start date filter.' }, { status: 400 });
+    }
+    parsedDateFrom = candidate;
+  }
+
+  let parsedDateTo: Date | null = null;
+  if (dateTo) {
+    const candidate = new Date(dateTo);
+    if (Number.isNaN(candidate.getTime())) {
+      return NextResponse.json({ error: 'Invalid end date filter.' }, { status: 400 });
+    }
+    if (dateTo.length === 10) {
+      candidate.setUTCHours(23, 59, 59, 999);
+    }
+    parsedDateTo = candidate;
   }
 
   const supabase = getAppSupabaseClient();
@@ -80,12 +130,7 @@ export async function GET(req: NextRequest) {
       if (format === 'csv') {
         return new NextResponse(
           'Execution ID,Project Name,Account Email,Execution Type,Started At,Completed At,Execution Duration (ms),Response Time (ms),Result Status,Error Code,Error Message,Retry Count\n',
-          {
-            headers: {
-              'Content-Type': 'text/csv; charset=utf-8',
-              'Content-Disposition': 'attachment; filename="monitoring-history.csv"',
-            },
-          }
+          { headers: CSV_SECURITY_HEADERS }
         );
       }
       return NextResponse.json({ logs: [], total: 0, page, pageSize });
@@ -103,21 +148,11 @@ export async function GET(req: NextRequest) {
   if (executionType === 'scheduled' || executionType === 'manual') {
     query = query.eq('execution_type', executionType);
   }
-  if (dateFrom) {
-    const parsedFrom = new Date(dateFrom);
-    if (!Number.isNaN(parsedFrom.getTime())) {
-      query = query.gte('started_at', parsedFrom.toISOString());
-    }
+  if (parsedDateFrom) {
+    query = query.gte('started_at', parsedDateFrom.toISOString());
   }
-  if (dateTo) {
-    const parsedTo = new Date(dateTo);
-    if (!Number.isNaN(parsedTo.getTime())) {
-      // Include entire end date when passed as YYYY-MM-DD
-      if (dateTo.length === 10) {
-        parsedTo.setUTCHours(23, 59, 59, 999);
-      }
-      query = query.lte('started_at', parsedTo.toISOString());
-    }
+  if (parsedDateTo) {
+    query = query.lte('started_at', parsedDateTo.toISOString());
   }
 
   if (format === 'csv') {
@@ -160,11 +195,7 @@ export async function GET(req: NextRequest) {
     });
 
     return new NextResponse([header, ...lines].join('\n'), {
-      headers: {
-        'Content-Type': 'text/csv; charset=utf-8',
-        'Content-Disposition': 'attachment; filename="monitoring-history.csv"',
-        'Cache-Control': 'no-store',
-      },
+      headers: CSV_SECURITY_HEADERS,
     });
   }
 

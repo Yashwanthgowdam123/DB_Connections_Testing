@@ -157,7 +157,7 @@ export default function SettingsPage() {
 
   return (
     <AppShell title="Settings">
-      <div className="max-w-3xl space-y-6">
+      <div className="max-w-4xl space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Monitoring & Interface Preferences</CardTitle>
@@ -412,7 +412,7 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="flex justify-end gap-3 pt-2">
+          <div className="flex flex-wrap-reverse sm:flex-row justify-end gap-2.5 sm:gap-3 pt-2">
             <Button type="button" variant="outline" onClick={() => setSecurityAction(null)}>
               Cancel
             </Button>
@@ -435,7 +435,7 @@ export default function SettingsPage() {
         maxWidthClassName="max-w-md"
       >
         <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-2 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs tabular-nums">
+          <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-2 rounded-md border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 font-mono text-xs tabular-nums">
             {(newRecoveryCodes ?? []).map((code) => (
               <div
                 key={code}
@@ -445,7 +445,7 @@ export default function SettingsPage() {
               </div>
             ))}
           </div>
-          <div className="flex justify-end gap-3">
+          <div className="flex flex-wrap-reverse sm:flex-row justify-end gap-2.5 sm:gap-3">
             <Button type="button" variant="outline" onClick={handleCopyCodes}>
               {copied ? (
                 <>

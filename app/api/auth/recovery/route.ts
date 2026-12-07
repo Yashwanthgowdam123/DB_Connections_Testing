@@ -6,12 +6,26 @@ import {
   revokeSessionById,
 } from '@/lib/auth/session';
 import { verifyAndConsumeRecoveryCode } from '@/lib/auth/totp';
+import { checkSlidingWindowRateLimit, extractClientIp } from '@/lib/security/rate-limit';
 import { recoveryVerifySchema } from '@/lib/validation/schemas';
 
 export async function POST(req: NextRequest) {
   const auth = await requireApiSession(req, { allowPreAuth: true, requireCsrf: true });
   if (!auth.ok) {
     return auth.response;
+  }
+
+  const ipRate = checkSlidingWindowRateLimit({
+    bucket: 'auth-verify-recovery',
+    key: extractClientIp(req),
+    maxRequests: 15,
+    windowMs: 15 * 60 * 1000,
+  });
+  if (!ipRate.allowed) {
+    return NextResponse.json(
+      { error: 'Too many recovery attempts. Please wait before trying again.' },
+      { status: 429, headers: { 'Retry-After': String(ipRate.retryAfterSeconds) } }
+    );
   }
 
   try {

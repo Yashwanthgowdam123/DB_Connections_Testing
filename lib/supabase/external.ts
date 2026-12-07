@@ -1,5 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { validateSupabaseProjectUrl } from '@/lib/validation/ssrf';
+import { assertSafeResolvedTarget, validateSupabaseProjectUrl } from '@/lib/validation/ssrf';
 
 export function createMonitoredSupabaseClient(
   projectUrl: string,
@@ -19,6 +19,15 @@ export function createMonitoredSupabaseClient(
     },
     global: {
       fetch: async (input, init) => {
+        const targetUrl =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+
+        await assertSafeResolvedTarget(targetUrl);
+
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(new Error('Request timed out')), timeoutMs);
 

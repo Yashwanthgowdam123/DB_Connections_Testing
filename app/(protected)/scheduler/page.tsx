@@ -165,10 +165,10 @@ export default function SchedulerPage() {
       <div className="space-y-6">
         {/* Summary Metrics */}
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             {Array.from({ length: 8 }).map((_, i) => (
               <Card key={i}>
-                <CardContent className="p-5 space-y-2">
+                <CardContent className="p-4 sm:p-5 space-y-2">
                   <Skeleton className="h-3.5 w-28" />
                   <Skeleton className="h-6 w-24" />
                 </CardContent>
@@ -176,9 +176,9 @@ export default function SchedulerPage() {
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
             <Card>
-              <CardContent className="p-5">
+              <CardContent className="p-4 sm:p-5">
                 <p className="text-xs text-slate-500 dark:text-slate-400">Observed Scheduler Status</p>
                 <p className="mt-1.5 text-base font-semibold capitalize text-slate-900 dark:text-slate-100">
                   {data?.schedulerHealth ?? 'idle'}
@@ -293,10 +293,10 @@ export default function SchedulerPage() {
                 {data.overdueProjects.map((proj) => (
                   <div
                     key={proj.id}
-                    className="px-6 py-3 flex items-center justify-between gap-4 text-xs"
+                    className="px-4 sm:px-6 py-3 flex flex-col min-[420px]:flex-row min-[420px]:items-center justify-between gap-2.5 sm:gap-4 text-xs"
                   >
-                    <div>
-                      <p className="font-medium text-sm text-slate-900 dark:text-slate-100">
+                    <div className="min-w-0">
+                      <p className="font-medium text-sm text-slate-900 dark:text-slate-100 truncate">
                         {proj.name}
                       </p>
                       <p className="text-slate-500 dark:text-slate-400 tabular-nums">
@@ -331,7 +331,7 @@ export default function SchedulerPage() {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
+                <table className="w-full min-w-[780px] text-left border-collapse">
                   <thead>
                     <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
                       <th className="py-3 pl-6 pr-3">Run ID</th>
