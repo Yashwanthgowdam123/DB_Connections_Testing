@@ -11,8 +11,10 @@ import {
   verifyTotpCode,
 } from '@/lib/auth/totp';
 import { getApplicationSettings } from '@/lib/monitoring/engine';
+import { calculateNextExpectedCheck } from '@/lib/monitoring/schedule';
 import { getAppSupabaseClient } from '@/lib/supabase/server';
 import { settingsUpdateSchema } from '@/lib/validation/schemas';
+import type { MonitoringFrequency } from '@/types';
 
 const RECENT_AUTH_WINDOW_MS = 15 * 60 * 1000;
 
@@ -45,6 +47,8 @@ export async function GET(req: NextRequest) {
       monitoringTimeoutMs: settings.monitoringTimeoutMs,
       historyRetentionDays: settings.historyRetentionDays,
       timezone: settings.timezone,
+      monitoringRunTime: settings.monitoringRunTime,
+      dailyReportTime: settings.dailyReportTime,
       theme: settings.theme,
       totpEnabled: security.totp_enabled,
       recoveryCodesRemaining,
@@ -80,6 +84,12 @@ export async function PATCH(req: NextRequest) {
     if (parsed.data.timezone !== undefined) {
       updates.timezone = parsed.data.timezone;
     }
+    if (parsed.data.monitoringRunTime !== undefined) {
+      updates.monitoring_run_time = parsed.data.monitoringRunTime;
+    }
+    if (parsed.data.dailyReportTime !== undefined) {
+      updates.daily_report_time = parsed.data.dailyReportTime;
+    }
     if (parsed.data.theme !== undefined) {
       updates.theme = parsed.data.theme;
     }
@@ -96,7 +106,48 @@ export async function PATCH(req: NextRequest) {
       .single();
 
     if (error || !data) {
+      if (
+        error?.code === 'PGRST204' ||
+        error?.code === '42703' ||
+        error?.message?.toLowerCase().includes('monitoring_run_time') ||
+        error?.message?.toLowerCase().includes('daily_report_time')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'Database schema requires the updated app_settings timing columns. Re-run the app_settings section of supabase/schema.sql in your Supabase SQL Editor.',
+          },
+          { status: 409 }
+        );
+      }
       return NextResponse.json({ error: 'Failed to save application settings.' }, { status: 500 });
+    }
+
+    const resolvedTimezone = (data.timezone as string) || 'Asia/Kolkata';
+    const resolvedRunTime = (data.monitoring_run_time as string) || '02:00';
+    const resolvedReportTime = (data.daily_report_time as string) || '08:00';
+
+    // Recompute next_expected_at for already-checked projects when schedule time or timezone changes
+    if (parsed.data.monitoringRunTime !== undefined || parsed.data.timezone !== undefined) {
+      const { data: projects } = await supabase
+        .from('supabase_projects')
+        .select('id, monitoring_frequency, last_checked_at')
+        .eq('monitoring_enabled', true);
+
+      for (const proj of projects ?? []) {
+        if (proj.last_checked_at) {
+          const nextExpected = calculateNextExpectedCheck(
+            proj.monitoring_frequency as MonitoringFrequency,
+            new Date(proj.last_checked_at as string),
+            resolvedTimezone,
+            resolvedRunTime
+          ).toISOString();
+          await supabase
+            .from('supabase_projects')
+            .update({ next_expected_at: nextExpected })
+            .eq('id', proj.id);
+        }
+      }
     }
 
     const security = await getOrCreateAdminSecurity(auth.session.adminEmail);
@@ -107,7 +158,9 @@ export async function PATCH(req: NextRequest) {
         defaultMonitoringFrequency: data.default_monitoring_frequency,
         monitoringTimeoutMs: data.monitoring_timeout_ms,
         historyRetentionDays: data.history_retention_days,
-        timezone: data.timezone,
+        timezone: resolvedTimezone,
+        monitoringRunTime: resolvedRunTime,
+        dailyReportTime: resolvedReportTime,
         theme: data.theme,
         totpEnabled: security.totp_enabled,
         recoveryCodesRemaining: Array.isArray(security.recovery_code_hashes)

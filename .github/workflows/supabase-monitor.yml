@@ -2,9 +2,21 @@ name: Supabase Health Monitor
 
 on:
   schedule:
-    # 02:47 UTC = 08:17 AM IST daily
-    - cron: '47 2 * * *'
+    # Runs every 30 minutes (:00 and :30) so backend can execute checks & daily report
+    # at the exact monitoringRunTime and dailyReportTime configured in Website Settings
+    - cron: '0,30 * * * *'
   workflow_dispatch:
+    inputs:
+      action:
+        description: 'Execution action (auto = respect website schedule times, both = run checks & send report now, monitor = run checks now, daily_report = send report now)'
+        required: false
+        default: 'both'
+        type: choice
+        options:
+          - both
+          - monitor
+          - daily_report
+          - auto
 
 concurrency:
   group: supabase-health-monitor-dispatch
@@ -12,7 +24,7 @@ concurrency:
 
 jobs:
   run-monitoring:
-    name: Dispatch Monitoring Checks
+    name: Dispatch Monitoring & Daily Report
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -31,10 +43,20 @@ jobs:
             exit 1
           fi
 
-      - name: Trigger monitoring endpoint
+      - name: Determine dispatch action
+        id: dispatch
+        run: |
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "action=auto" >> "$GITHUB_OUTPUT"
+          else
+            echo "action=${{ github.event.inputs.action || 'both' }}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Call monitoring endpoint
         env:
           MONITOR_ENDPOINT: ${{ vars.MONITOR_ENDPOINT }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          DISPATCH_ACTION: ${{ steps.dispatch.outputs.action }}
         run: |
           set -euo pipefail
           response_file="$(mktemp)"
@@ -43,12 +65,13 @@ jobs:
             -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
+            -d "{\"action\":\"${DISPATCH_ACTION}\"}" \
             "$MONITOR_ENDPOINT")
 
-          echo "Monitoring endpoint returned HTTP $http_code"
+          echo "Monitoring endpoint (${DISPATCH_ACTION}) returned HTTP $http_code"
 
           if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
-            echo "Monitoring execution failed with HTTP $http_code" >&2
+            echo "Dispatch failed with HTTP $http_code" >&2
             cat "$response_file" >&2
             rm -f "$response_file"
             exit 1

@@ -37,6 +37,8 @@ export default function SettingsPage() {
   const [timeoutMs, setTimeoutMs] = React.useState(8000);
   const [retentionDays, setRetentionDays] = React.useState(90);
   const [timezone, setTimezone] = React.useState('Asia/Kolkata');
+  const [monitoringRunTime, setMonitoringRunTime] = React.useState('02:00');
+  const [dailyReportTime, setDailyReportTime] = React.useState('08:00');
   const [themePref, setThemePref] = React.useState<ThemePreference>('system');
 
   // Sensitive security modal
@@ -62,6 +64,8 @@ export default function SettingsPage() {
       setTimeoutMs(s.monitoringTimeoutMs);
       setRetentionDays(s.historyRetentionDays);
       setTimezone(s.timezone);
+      setMonitoringRunTime(s.monitoringRunTime || '02:00');
+      setDailyReportTime(s.dailyReportTime || '08:00');
       setThemePref(s.theme);
     } catch {
       toast.error('Unable to load application settings.');
@@ -85,6 +89,8 @@ export default function SettingsPage() {
           monitoringTimeoutMs: Number(timeoutMs),
           historyRetentionDays: Number(retentionDays),
           timezone,
+          monitoringRunTime,
+          dailyReportTime,
           theme: themePref,
         }),
       });
@@ -248,6 +254,39 @@ export default function SettingsPage() {
                       <option value="dark">Dark</option>
                       <option value="system">System</option>
                     </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="settings-run-time">Monitoring Check Time ({timezone})</Label>
+                    <Input
+                      id="settings-run-time"
+                      type="time"
+                      required
+                      value={monitoringRunTime}
+                      onChange={(e) => setMonitoringRunTime(e.target.value)}
+                      className="font-mono tabular-nums"
+                    />
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Time of day when projects due on their configured frequency are checked.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <Label htmlFor="settings-report-time">Daily Summary Report Time ({timezone})</Label>
+                    <Input
+                      id="settings-report-time"
+                      type="time"
+                      required
+                      value={dailyReportTime}
+                      onChange={(e) => setDailyReportTime(e.target.value)}
+                      className="font-mono tabular-nums"
+                    />
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Daily summary email is sent to <code className="font-mono">ADMIN_EMAIL</code> at this time.
+                      Use <code className="font-mono">:00</code> or <code className="font-mono">:30</code> for exact cron alignment.
+                    </p>
                   </div>
                 </div>
 

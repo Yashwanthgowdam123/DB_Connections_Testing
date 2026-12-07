@@ -15,6 +15,8 @@ export interface EnvConfig {
   supabaseServiceRoleKey: string;
   resendApiKey: string;
   resendFromEmail: string;
+  resendFromReportEmail: string;
+  hasDedicatedReportSender: boolean;
   adminEmail: string;
   encryptionKey: string;
   cronSecret: string;
@@ -53,11 +55,16 @@ export function getEnvConfig(): EnvConfig {
     throw new Error(`Missing or invalid environment configuration: ${readiness.missingEnvVars.join(', ')}`);
   }
 
+  const resendFromEmail = process.env.RESEND_FROM_EMAIL!.trim();
+  const explicitReportEmail = process.env.RESEND_FROM_ReportEMAIL?.trim() ?? '';
+
   return {
     supabaseUrl: process.env.SUPABASE_URL!.trim(),
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY!.trim(),
     resendApiKey: process.env.RESEND_API_KEY!.trim(),
-    resendFromEmail: process.env.RESEND_FROM_EMAIL!.trim(),
+    resendFromEmail,
+    resendFromReportEmail: explicitReportEmail || resendFromEmail,
+    hasDedicatedReportSender: explicitReportEmail.length > 0,
     adminEmail: process.env.ADMIN_EMAIL!.trim().toLowerCase(),
     encryptionKey: process.env.ENCRYPTION_KEY!.trim(),
     cronSecret: process.env.CRON_SECRET!.trim(),

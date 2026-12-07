@@ -15,7 +15,7 @@ A secure, production-ready web application for centrally managing multiple Supab
   - Server-side opaque HTTP-only sessions (`SameSite`, `Secure`, `Partitioned` on HTTPS) and session-bound CSRF validation
 - **Credential Encryption**: AES-256-GCM with unique random 12-byte IVs, auth-tag verification, and HKDF domain-separated keys derived from `ENCRYPTION_KEY`
 - **Monitoring Engine**: Executes non-destructive zero-row read-only queries (`select('*').limit(0)`) against an existing table in each project, including automatic **Application Database** self-monitoring
-- **Automated Scheduling**: GitHub Actions daily dispatcher at `08:17 AM IST` (`47 2 * * *` UTC) calling `POST /api/monitor/run`
+- **Automated Scheduling & Daily Summary**: GitHub Actions polls every 30 minutes (`0,30 * * * *` UTC) and the backend dispatches due project checks and daily overall summary email reports (`RESEND_FROM_ReportEMAIL`) at the exact times configured by the administrator in **Settings**
 
 ---
 
@@ -105,14 +105,15 @@ openssl rand -hex 32
 
 ## 6. Environment Variable Configuration
 
-Only these 7 environment variables are used:
+Only these environment variables are used:
 
 | Variable | Purpose |
 | --- | --- |
 | `SUPABASE_URL` | Application Supabase project HTTPS URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-side service role key for the application database |
-| `RESEND_API_KEY` | Resend API key for administrator email OTP delivery |
-| `RESEND_FROM_EMAIL` | Verified Resend sender email address |
+| `RESEND_API_KEY` | Resend API key for administrator email OTP and daily report delivery |
+| `RESEND_FROM_EMAIL` | Verified Resend sender email address for OTP emails |
+| `RESEND_FROM_ReportEMAIL` | Verified Resend sender email address for daily overall summary reports (defaults to `RESEND_FROM_EMAIL` if omitted) |
 | `ADMIN_EMAIL` | Single authorized administrator email address |
 | `ENCRYPTION_KEY` | Base64-encoded 32-byte master key for AES-256-GCM and HKDF |
 | `CRON_SECRET` | Bearer secret authenticating `POST /api/monitor/run` |
@@ -158,7 +159,11 @@ In your private GitHub repository, go to **Settings -> Secrets and variables -> 
    - Name: `CRON_SECRET`
    - Value: Exact same `CRON_SECRET` configured in Vercel
 
-The workflow `.github/workflows/supabase-monitor.yml` runs daily at **08:17 AM IST** (`47 2 * * *` UTC) and supports manual execution via **Actions -> Supabase Health Monitor -> Run workflow**.
+The workflow `.github/workflows/supabase-monitor.yml` runs every 30 minutes (`0,30 * * * *` UTC) in `auto` mode and lets the backend execute tasks based on the timings configured in **Settings**:
+- **Monitoring Check Time** (default `02:00` in configured timezone): Executes health checks for projects due on their selected frequency.
+- **Daily Summary Report Time** (default `08:00` in configured timezone): Sends the daily overall summary report email to `ADMIN_EMAIL` via `RESEND_FROM_ReportEMAIL`.
+
+It also supports manual execution via **Actions -> Supabase Health Monitor -> Run workflow**.
 
 ---
 

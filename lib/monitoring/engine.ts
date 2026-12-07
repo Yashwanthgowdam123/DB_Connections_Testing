@@ -1,7 +1,13 @@
 import { decryptSecret } from '@/lib/crypto/encryption';
 import { sanitizeErrorMessage } from '@/lib/crypto/tokens';
 import { classifyMonitoringResult } from '@/lib/monitoring/classifier';
-import { calculateNextExpectedCheck, isProjectDueForCheck } from '@/lib/monitoring/schedule';
+import {
+  calculateNextExpectedCheck,
+  DEFAULT_DAILY_REPORT_TIME,
+  DEFAULT_MONITORING_RUN_TIME,
+  DEFAULT_SCHEDULE_TIMEZONE,
+  isProjectDueForCheck,
+} from '@/lib/monitoring/schedule';
 import { createMonitoredSupabaseClient } from '@/lib/supabase/external';
 import { getAppSupabaseClient } from '@/lib/supabase/server';
 import type { ExecutionType, HealthStatus, MonitoringFrequency } from '@/types';
@@ -52,6 +58,9 @@ export async function getApplicationSettings(): Promise<{
   monitoringTimeoutMs: number;
   historyRetentionDays: number;
   timezone: string;
+  monitoringRunTime: string;
+  dailyReportTime: string;
+  lastDailyReportDate: string | null;
   theme: 'light' | 'dark' | 'system';
   updatedAt: string;
 }> {
@@ -73,7 +82,13 @@ export async function getApplicationSettings(): Promise<{
       defaultMonitoringFrequency: (inserted?.default_monitoring_frequency ?? 'twice_weekly') as MonitoringFrequency,
       monitoringTimeoutMs: inserted?.monitoring_timeout_ms ?? 8000,
       historyRetentionDays: inserted?.history_retention_days ?? 90,
-      timezone: inserted?.timezone ?? 'Asia/Kolkata',
+      timezone: inserted?.timezone ?? DEFAULT_SCHEDULE_TIMEZONE,
+      monitoringRunTime: inserted?.monitoring_run_time ?? DEFAULT_MONITORING_RUN_TIME,
+      dailyReportTime: inserted?.daily_report_time ?? DEFAULT_DAILY_REPORT_TIME,
+      lastDailyReportDate:
+        typeof inserted?.last_daily_report_date === 'string'
+          ? inserted.last_daily_report_date
+          : null,
       theme: (inserted?.theme ?? 'system') as 'light' | 'dark' | 'system',
       updatedAt: inserted?.updated_at ?? new Date().toISOString(),
     };
@@ -83,7 +98,11 @@ export async function getApplicationSettings(): Promise<{
     defaultMonitoringFrequency: data.default_monitoring_frequency as MonitoringFrequency,
     monitoringTimeoutMs: data.monitoring_timeout_ms,
     historyRetentionDays: data.history_retention_days,
-    timezone: data.timezone,
+    timezone: data.timezone || DEFAULT_SCHEDULE_TIMEZONE,
+    monitoringRunTime: data.monitoring_run_time ?? DEFAULT_MONITORING_RUN_TIME,
+    dailyReportTime: data.daily_report_time ?? DEFAULT_DAILY_REPORT_TIME,
+    lastDailyReportDate:
+      typeof data.last_daily_report_date === 'string' ? data.last_daily_report_date : null,
     theme: data.theme as 'light' | 'dark' | 'system',
     updatedAt: data.updated_at,
   };
@@ -202,6 +221,7 @@ export async function executeProjectHealthCheck(
     schedulerRunId?: string | null;
     timeoutMs: number;
     timezone: string;
+    monitoringRunTime?: string;
   }
 ): Promise<ProjectCheckOutcome> {
   const startedAt = new Date();
@@ -327,7 +347,8 @@ export async function executeProjectHealthCheck(
   const nextExpectedAt = calculateNextExpectedCheck(
     project.monitoring_frequency,
     completedAt,
-    options.timezone
+    options.timezone,
+    options.monitoringRunTime ?? DEFAULT_MONITORING_RUN_TIME
   );
 
   try {
@@ -507,6 +528,7 @@ export async function runMonitoringBatch(options: {
       schedulerRunId: runId,
       timeoutMs: settings.monitoringTimeoutMs,
       timezone: settings.timezone,
+      monitoringRunTime: settings.monitoringRunTime,
     });
     outcomes.push(selfOutcome);
 
@@ -557,6 +579,7 @@ export async function runMonitoringBatch(options: {
             schedulerRunId: runId,
             timeoutMs: settings.monitoringTimeoutMs,
             timezone: settings.timezone,
+            monitoringRunTime: settings.monitoringRunTime,
           })
         )
       );

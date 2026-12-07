@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { classifyMonitoringResult } from '@/lib/monitoring/classifier';
 
 const dbState = {
+  accounts: [] as Array<Record<string, unknown>>,
   projects: [] as Array<Record<string, unknown>>,
   logs: [] as Array<Record<string, unknown>>,
   schedulerRuns: [] as Array<Record<string, unknown>>,
@@ -10,7 +11,19 @@ const dbState = {
   selfCheckShouldFail: false,
   externalBehaviorByUrl: new Map<string, { error: { message: string; code?: string } | null; status: number }>(),
   simulateActiveLockConflict: false,
+  sentReportEmails: [] as Array<{ from: string; to: string[]; subject: string; text: string; html: string }>,
 };
+
+vi.mock('resend', () => ({
+  Resend: class {
+    emails = {
+      send: async (payload: { from: string; to: string[]; subject: string; text: string; html: string }) => {
+        dbState.sentReportEmails.push(payload);
+        return { data: { id: 'mock-report-id' }, error: null };
+      },
+    };
+  },
+}));
 
 vi.mock('@/lib/supabase/server', () => ({
   getAppSupabaseClient: () => ({
@@ -53,6 +66,10 @@ vi.mock('@/lib/supabase/server', () => ({
         },
         lt(col: string, val: string) {
           filters.push((r) => String(r[col] ?? '') < val);
+          return builder;
+        },
+        gte(col: string, val: string) {
+          filters.push((r) => String(r[col] ?? '') >= val);
           return builder;
         },
         order() {
@@ -98,13 +115,15 @@ vi.mock('@/lib/supabase/server', () => ({
         }
 
         const list =
-          table === 'supabase_projects'
-            ? dbState.projects
-            : table === 'monitoring_logs'
-              ? dbState.logs
-              : table === 'scheduler_runs'
-                ? dbState.schedulerRuns
-                : dbState.settings;
+          table === 'supabase_accounts'
+            ? dbState.accounts
+            : table === 'supabase_projects'
+              ? dbState.projects
+              : table === 'monitoring_logs'
+                ? dbState.logs
+                : table === 'scheduler_runs'
+                  ? dbState.schedulerRuns
+                  : dbState.settings;
 
         if ((op === 'insert' || op === 'upsert') && payload) {
           const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...payload };
@@ -150,12 +169,21 @@ vi.mock('@/lib/supabase/external', () => ({
 
 describe('Monitoring error classification & batch execution', () => {
   beforeEach(() => {
+    dbState.accounts = [];
     dbState.projects = [];
     dbState.logs = [];
     dbState.schedulerRuns = [];
     dbState.selfCheckShouldFail = false;
     dbState.simulateActiveLockConflict = false;
     dbState.externalBehaviorByUrl.clear();
+    dbState.sentReportEmails = [];
+    process.env.SUPABASE_URL = 'https://appdb.supabase.co';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'service-role-placeholder-key-1234567890';
+    process.env.RESEND_API_KEY = 're_test_key';
+    process.env.RESEND_FROM_EMAIL = 'otp@example.com';
+    process.env.RESEND_FROM_ReportEMAIL = 'reports@example.com';
+    process.env.ADMIN_EMAIL = 'admin@example.com';
+    process.env.CRON_SECRET = 'cron-secret-placeholder-1234567890';
     process.env.ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
   });
 
@@ -287,6 +315,133 @@ describe('Monitoring error classification & batch execution', () => {
     const classified = classifyMonitoringResult({ error, httpStatus: status });
     expect(classified.status).toBe('config_error');
     expect(classified.errorCode).toBe('PGRST205');
+  });
+
+  it('schedules project checks and daily reports using configurable times and timezone', async () => {
+    const {
+      calculateNextExpectedCheck,
+      getNextDailyReportRun,
+      getNextDispatcherRun,
+      getZonedParts,
+      isDailyScheduleDue,
+    } = await import('@/lib/monitoring/schedule');
+
+    // Monday Dec 7, 2026 at 02:05 AM IST
+    const mondayMorningIst = new Date('2026-12-06T20:35:00.000Z');
+
+    const dailyNext = getZonedParts(
+      calculateNextExpectedCheck('daily', mondayMorningIst, 'Asia/Kolkata', '02:00'),
+      'Asia/Kolkata'
+    );
+    expect(dailyNext).toMatchObject({ year: 2026, month: 12, day: 8, hour: 2, minute: 0 });
+
+    const customDailyNext = getZonedParts(
+      calculateNextExpectedCheck('daily', mondayMorningIst, 'Asia/Kolkata', '06:30'),
+      'Asia/Kolkata'
+    );
+    expect(customDailyNext).toMatchObject({ year: 2026, month: 12, day: 8, hour: 6, minute: 30 });
+
+    const twoDaysNext = getZonedParts(
+      calculateNextExpectedCheck('every_two_days', mondayMorningIst, 'Asia/Kolkata', '02:00'),
+      'Asia/Kolkata'
+    );
+    expect(twoDaysNext).toMatchObject({ year: 2026, month: 12, day: 9, hour: 2, minute: 0 });
+
+    const twiceWeeklyNext = getZonedParts(
+      calculateNextExpectedCheck('twice_weekly', mondayMorningIst, 'Asia/Kolkata', '04:30'),
+      'Asia/Kolkata'
+    );
+    expect(twiceWeeklyNext).toMatchObject({ year: 2026, month: 12, day: 10, weekday: 4, hour: 4, minute: 30 });
+
+    const nextDispatch = getZonedParts(
+      getNextDispatcherRun(mondayMorningIst, 'Asia/Kolkata', '06:30'),
+      'Asia/Kolkata'
+    );
+    expect(nextDispatch).toMatchObject({ year: 2026, month: 12, day: 7, hour: 6, minute: 30 });
+
+    const nextReport = getZonedParts(
+      getNextDailyReportRun(mondayMorningIst, 'Asia/Kolkata', '19:30'),
+      'Asia/Kolkata'
+    );
+    expect(nextReport).toMatchObject({ year: 2026, month: 12, day: 7, hour: 19, minute: 30 });
+
+    expect(
+      isDailyScheduleDue({
+        now: mondayMorningIst,
+        timeZone: 'Asia/Kolkata',
+        targetTimeHHMM: '02:00',
+        alreadyRanToday: false,
+      })
+    ).toBe(true);
+    expect(
+      isDailyScheduleDue({
+        now: mondayMorningIst,
+        timeZone: 'Asia/Kolkata',
+        targetTimeHHMM: '02:00',
+        alreadyRanToday: true,
+      })
+    ).toBe(false);
+    expect(
+      isDailyScheduleDue({
+        now: mondayMorningIst,
+        timeZone: 'Asia/Kolkata',
+        targetTimeHHMM: '08:00',
+        alreadyRanToday: false,
+      })
+    ).toBe(false);
+  });
+
+  it('sends daily overall summary report to ADMIN_EMAIL from RESEND_FROM_ReportEMAIL', async () => {
+    const { sendDailyOverallSummaryReport } = await import('@/lib/monitoring/daily-report');
+
+    dbState.accounts.push({
+      id: 'acc-1',
+      display_name: 'Primary Lab',
+      linked_email: 'owner@example.com',
+    });
+    dbState.projects.push(
+      {
+        id: 'proj-sys',
+        account_id: null,
+        name: 'Application Database',
+        project_url: 'internal://application-database',
+        monitoring_table: 'app_settings',
+        monitoring_frequency: 'daily',
+        monitoring_enabled: true,
+        is_system: true,
+        health_status: 'healthy',
+        last_response_time_ms: 42,
+        last_checked_at: new Date().toISOString(),
+        next_expected_at: new Date(Date.now() + 86400000).toISOString(),
+        last_error_message: null,
+      },
+      {
+        id: 'proj-2',
+        account_id: 'acc-1',
+        name: 'Staging DB',
+        project_url: 'https://stagingproj.supabase.co',
+        monitoring_table: 'profiles',
+        monitoring_frequency: 'twice_weekly',
+        monitoring_enabled: true,
+        is_system: false,
+        health_status: 'config_error',
+        last_response_time_ms: null,
+        last_checked_at: new Date().toISOString(),
+        next_expected_at: new Date(Date.now() + 86400000).toISOString(),
+        last_error_message: 'Table not found in schema cache',
+      }
+    );
+
+    const delivery = await sendDailyOverallSummaryReport();
+    expect(delivery.sent).toBe(true);
+    expect(delivery.recipient).toBe('admin@example.com');
+    expect(delivery.hasDedicatedReportSender).toBe(true);
+    expect(dbState.sentReportEmails).toHaveLength(1);
+    expect(dbState.sentReportEmails[0].from).toBe('reports@example.com');
+    expect(dbState.sentReportEmails[0].to).toEqual(['admin@example.com']);
+    expect(dbState.sentReportEmails[0].subject).toContain('1 Attention / 1 Healthy');
+    expect(dbState.sentReportEmails[0].text).toContain('Staging DB');
+    expect(dbState.sentReportEmails[0].text).toContain('Requiring Attention: 1');
   });
 });
 

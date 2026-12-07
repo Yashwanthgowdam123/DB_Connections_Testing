@@ -1,11 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiSession } from '@/lib/auth/session';
+import { getEnvConfig } from '@/lib/env';
 import {
   ensureSystemProject,
   getApplicationSettings,
   type ProjectRow,
 } from '@/lib/monitoring/engine';
-import { getNextDispatcherRun, isProjectDueForCheck } from '@/lib/monitoring/schedule';
+import {
+  getNextDailyReportRun,
+  getNextDispatcherRun,
+  isProjectDueForCheck,
+} from '@/lib/monitoring/schedule';
 import { getAppSupabaseClient } from '@/lib/supabase/server';
 import type { SchedulerRunDTO } from '@/types';
 
@@ -69,7 +74,7 @@ export async function GET(req: NextRequest) {
           'The most recent scheduled execution failed.';
       } else if (hoursSinceLastScheduled > 28) {
         schedulerHealth = 'degraded';
-        schedulerHealthNote = `Last scheduled execution occurred ${Math.round(hoursSinceLastScheduled)} hours ago (expected daily at 08:17 IST).`;
+        schedulerHealthNote = `Last scheduled execution occurred ${Math.round(hoursSinceLastScheduled)} hours ago (expected daily at ${settings.monitoringRunTime} ${settings.timezone}).`;
       } else if (latestScheduledRun.status === 'partial_failure') {
         schedulerHealth = 'degraded';
         schedulerHealthNote =
@@ -97,7 +102,18 @@ export async function GET(req: NextRequest) {
       lastExecution: latestRun,
       lastScheduledExecution: latestScheduledRun,
       lastSuccessfulExecution: lastSuccessfulRun,
-      nextExpectedExecutionAt: getNextDispatcherRun(now, settings.timezone).toISOString(),
+      nextExpectedExecutionAt: getNextDispatcherRun(
+        now,
+        settings.timezone,
+        settings.monitoringRunTime
+      ).toISOString(),
+      nextDailyReportAt: getNextDailyReportRun(
+        now,
+        settings.timezone,
+        settings.dailyReportTime
+      ).toISOString(),
+      monitoringRunTime: settings.monitoringRunTime,
+      dailyReportTime: settings.dailyReportTime,
       projectsDueCount: dueProjects.length,
       overdueCount: overdueProjects.length,
       overdueProjects: overdueProjects.map((p) => ({
@@ -107,6 +123,7 @@ export async function GET(req: NextRequest) {
         healthStatus: p.health_status,
       })),
       timezone: settings.timezone,
+      dailyReportSenderConfigured: getEnvConfig().hasDedicatedReportSender,
       runs: runList,
     });
   } catch {

@@ -1,8 +1,11 @@
 import type { MonitoringFrequency } from '@/types';
 
-const DISPATCH_HOUR_LOCAL = 8;
-const DISPATCH_MINUTE_LOCAL = 17;
-const EARLY_GRACE_MS = 30 * 60 * 1000;
+export const DEFAULT_MONITORING_RUN_TIME = '02:00';
+export const DEFAULT_DAILY_REPORT_TIME = '08:00';
+export const DEFAULT_SCHEDULE_TIMEZONE = 'Asia/Kolkata';
+
+const EARLY_PROJECT_CHECK_GRACE_MS = 30 * 60 * 1000;
+const EARLY_WINDOW_TRIGGER_GRACE_MS = 5 * 60 * 1000;
 
 interface ZonedParts {
   year: number;
@@ -22,6 +25,28 @@ const WEEKDAY_MAP: Record<string, number> = {
   Fri: 5,
   Sat: 6,
 };
+
+export function parseTimeHHMM(
+  value: string | null | undefined,
+  fallback = DEFAULT_MONITORING_RUN_TIME
+): { hour: number; minute: number } {
+  const candidate = (value ?? '').trim();
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(candidate);
+  if (match) {
+    return {
+      hour: Number.parseInt(match[1], 10),
+      minute: Number.parseInt(match[2], 10),
+    };
+  }
+  const fbMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(fallback);
+  if (fbMatch) {
+    return {
+      hour: Number.parseInt(fbMatch[1], 10),
+      minute: Number.parseInt(fbMatch[2], 10),
+    };
+  }
+  return { hour: 2, minute: 0 };
+}
 
 export function getZonedParts(date: Date, timeZone: string): ZonedParts {
   const formatter = new Intl.DateTimeFormat('en-US', {
@@ -46,6 +71,13 @@ export function getZonedParts(date: Date, timeZone: string): ZonedParts {
     minute: Number.parseInt(lookup('minute'), 10),
     weekday: WEEKDAY_MAP[lookup('weekday')] ?? 0,
   };
+}
+
+export function getLocalDateKey(date: Date, timeZone = DEFAULT_SCHEDULE_TIMEZONE): string {
+  const parts = getZonedParts(date, timeZone);
+  const mm = String(parts.month).padStart(2, '0');
+  const dd = String(parts.day).padStart(2, '0');
+  return `${parts.year}-${mm}-${dd}`;
 }
 
 function getTimeZoneOffsetMs(date: Date, timeZone: string): number {
@@ -85,35 +117,23 @@ function addLocalCalendarDays(
 export function calculateNextExpectedCheck(
   frequency: MonitoringFrequency,
   fromDate: Date,
-  timeZone = 'Asia/Kolkata'
+  timeZone = DEFAULT_SCHEDULE_TIMEZONE,
+  runTimeHHMM = DEFAULT_MONITORING_RUN_TIME
 ): Date {
   const local = getZonedParts(fromDate, timeZone);
+  const { hour, minute } = parseTimeHHMM(runTimeHHMM, DEFAULT_MONITORING_RUN_TIME);
 
   if (frequency === 'daily') {
     const nextDay = addLocalCalendarDays(local.year, local.month, local.day, 1);
-    return makeDateInTimeZone(
-      nextDay.year,
-      nextDay.month,
-      nextDay.day,
-      DISPATCH_HOUR_LOCAL,
-      DISPATCH_MINUTE_LOCAL,
-      timeZone
-    );
+    return makeDateInTimeZone(nextDay.year, nextDay.month, nextDay.day, hour, minute, timeZone);
   }
 
   if (frequency === 'every_two_days') {
     const nextDay = addLocalCalendarDays(local.year, local.month, local.day, 2);
-    return makeDateInTimeZone(
-      nextDay.year,
-      nextDay.month,
-      nextDay.day,
-      DISPATCH_HOUR_LOCAL,
-      DISPATCH_MINUTE_LOCAL,
-      timeZone
-    );
+    return makeDateInTimeZone(nextDay.year, nextDay.month, nextDay.day, hour, minute, timeZone);
   }
 
-  // twice_weekly: Monday (1) and Thursday (4)
+  // twice_weekly: Monday (1) and Thursday (4) at configured timeZone + runTime
   for (let offset = 1; offset <= 7; offset++) {
     const candidate = addLocalCalendarDays(local.year, local.month, local.day, offset);
     if (candidate.weekday === 1 || candidate.weekday === 4) {
@@ -121,22 +141,15 @@ export function calculateNextExpectedCheck(
         candidate.year,
         candidate.month,
         candidate.day,
-        DISPATCH_HOUR_LOCAL,
-        DISPATCH_MINUTE_LOCAL,
+        hour,
+        minute,
         timeZone
       );
     }
   }
 
   const fallback = addLocalCalendarDays(local.year, local.month, local.day, 3);
-  return makeDateInTimeZone(
-    fallback.year,
-    fallback.month,
-    fallback.day,
-    DISPATCH_HOUR_LOCAL,
-    DISPATCH_MINUTE_LOCAL,
-    timeZone
-  );
+  return makeDateInTimeZone(fallback.year, fallback.month, fallback.day, hour, minute, timeZone);
 }
 
 export function isProjectDueForCheck(
@@ -160,17 +173,22 @@ export function isProjectDueForCheck(
     return true;
   }
 
-  return nextExpectedMs <= now.getTime() + EARLY_GRACE_MS;
+  return nextExpectedMs <= now.getTime() + EARLY_PROJECT_CHECK_GRACE_MS;
 }
 
-export function getNextDispatcherRun(now = new Date(), timeZone = 'Asia/Kolkata'): Date {
+export function getNextOccurrenceAtTime(
+  now: Date,
+  timeZone = DEFAULT_SCHEDULE_TIMEZONE,
+  timeHHMM = DEFAULT_MONITORING_RUN_TIME
+): Date {
   const local = getZonedParts(now, timeZone);
+  const { hour, minute } = parseTimeHHMM(timeHHMM, DEFAULT_MONITORING_RUN_TIME);
   const todayTarget = makeDateInTimeZone(
     local.year,
     local.month,
     local.day,
-    DISPATCH_HOUR_LOCAL,
-    DISPATCH_MINUTE_LOCAL,
+    hour,
+    minute,
     timeZone
   );
 
@@ -179,12 +197,43 @@ export function getNextDispatcherRun(now = new Date(), timeZone = 'Asia/Kolkata'
   }
 
   const tomorrow = addLocalCalendarDays(local.year, local.month, local.day, 1);
-  return makeDateInTimeZone(
-    tomorrow.year,
-    tomorrow.month,
-    tomorrow.day,
-    DISPATCH_HOUR_LOCAL,
-    DISPATCH_MINUTE_LOCAL,
-    timeZone
+  return makeDateInTimeZone(tomorrow.year, tomorrow.month, tomorrow.day, hour, minute, timeZone);
+}
+
+export function getNextDispatcherRun(
+  now = new Date(),
+  timeZone = DEFAULT_SCHEDULE_TIMEZONE,
+  runTimeHHMM = DEFAULT_MONITORING_RUN_TIME
+): Date {
+  return getNextOccurrenceAtTime(now, timeZone, runTimeHHMM);
+}
+
+export function getNextDailyReportRun(
+  now = new Date(),
+  timeZone = DEFAULT_SCHEDULE_TIMEZONE,
+  reportTimeHHMM = DEFAULT_DAILY_REPORT_TIME
+): Date {
+  return getNextOccurrenceAtTime(now, timeZone, reportTimeHHMM);
+}
+
+export function isDailyScheduleDue(params: {
+  now: Date;
+  timeZone: string;
+  targetTimeHHMM: string;
+  alreadyRanToday: boolean;
+}): boolean {
+  if (params.alreadyRanToday) {
+    return false;
+  }
+  const local = getZonedParts(params.now, params.timeZone);
+  const { hour, minute } = parseTimeHHMM(params.targetTimeHHMM);
+  const todayTarget = makeDateInTimeZone(
+    local.year,
+    local.month,
+    local.day,
+    hour,
+    minute,
+    params.timeZone
   );
+  return params.now.getTime() >= todayTarget.getTime() - EARLY_WINDOW_TRIGGER_GRACE_MS;
 }

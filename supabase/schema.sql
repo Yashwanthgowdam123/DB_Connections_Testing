@@ -202,14 +202,26 @@ create table if not exists public.app_settings (
   monitoring_timeout_ms integer not null default 8000,
   history_retention_days integer not null default 90,
   timezone text not null default 'Asia/Kolkata',
+  monitoring_run_time text not null default '02:00',
+  daily_report_time text not null default '08:00',
+  last_daily_report_date text,
   theme text not null default 'system',
   updated_at timestamptz not null default now(),
   constraint chk_app_settings_singleton check (id = 1),
   constraint chk_app_settings_frequency check (default_monitoring_frequency in ('twice_weekly', 'every_two_days', 'daily')),
   constraint chk_app_settings_timeout check (monitoring_timeout_ms between 1000 and 20000),
   constraint chk_app_settings_retention check (history_retention_days between 7 and 365),
+  constraint chk_app_settings_monitoring_time check (monitoring_run_time ~ '^([01]\d|2[0-3]):[0-5]\d$'),
+  constraint chk_app_settings_report_time check (daily_report_time ~ '^([01]\d|2[0-3]):[0-5]\d$'),
   constraint chk_app_settings_theme check (theme in ('light', 'dark', 'system'))
 );
+
+alter table public.app_settings
+  add column if not exists monitoring_run_time text not null default '02:00';
+alter table public.app_settings
+  add column if not exists daily_report_time text not null default '08:00';
+alter table public.app_settings
+  add column if not exists last_daily_report_date text;
 
 insert into public.app_settings (id) values (1) on conflict (id) do nothing;
 

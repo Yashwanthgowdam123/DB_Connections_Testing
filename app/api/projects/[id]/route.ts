@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireApiSession } from '@/lib/auth/session';
 import { encryptSecret } from '@/lib/crypto/encryption';
-import type { ProjectRow } from '@/lib/monitoring/engine';
+import { getApplicationSettings, type ProjectRow } from '@/lib/monitoring/engine';
+import { calculateNextExpectedCheck } from '@/lib/monitoring/schedule';
 import { getAppSupabaseClient } from '@/lib/supabase/server';
 import { projectUpdateSchema, uuidParamSchema } from '@/lib/validation/schemas';
 import { mapProjectToDTO } from '@/app/api/projects/route';
@@ -46,6 +47,15 @@ export async function PATCH(
       // System-managed Application Database: restrict modifications to monitoring configuration only
       if (parsed.data.monitoringFrequency !== undefined) {
         updates.monitoring_frequency = parsed.data.monitoringFrequency;
+        if (row.last_checked_at) {
+          const settings = await getApplicationSettings();
+          updates.next_expected_at = calculateNextExpectedCheck(
+            parsed.data.monitoringFrequency,
+            new Date(row.last_checked_at),
+            settings.timezone,
+            settings.monitoringRunTime
+          ).toISOString();
+        }
       }
       if (parsed.data.monitoringEnabled !== undefined) {
         updates.monitoring_enabled = parsed.data.monitoringEnabled;
@@ -81,6 +91,15 @@ export async function PATCH(
       }
       if (parsed.data.monitoringFrequency !== undefined) {
         updates.monitoring_frequency = parsed.data.monitoringFrequency;
+        if (row.last_checked_at) {
+          const settings = await getApplicationSettings();
+          updates.next_expected_at = calculateNextExpectedCheck(
+            parsed.data.monitoringFrequency,
+            new Date(row.last_checked_at),
+            settings.timezone,
+            settings.monitoringRunTime
+          ).toISOString();
+        }
       }
       if (parsed.data.monitoringEnabled !== undefined) {
         updates.monitoring_enabled = parsed.data.monitoringEnabled;

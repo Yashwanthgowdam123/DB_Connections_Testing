@@ -95,6 +95,8 @@ export interface AppSettingsDTO {
   monitoringTimeoutMs: number;
   historyRetentionDays: number;
   timezone: string;
+  monitoringRunTime: string;
+  dailyReportTime: string;
   theme: ThemePreference;
   totpEnabled: boolean;
   recoveryCodesRemaining: number;

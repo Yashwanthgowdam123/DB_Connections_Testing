@@ -216,7 +216,11 @@ export async function GET(req: NextRequest) {
         averageResponseTimeMs,
         lastSuccessfulQueryAt,
         lastMonitoringExecutionAt: latestRun?.started_at ?? null,
-        nextScheduledMonitoringAt: getNextDispatcherRun(now, settings.timezone).toISOString(),
+        nextScheduledMonitoringAt: getNextDispatcherRun(
+          now,
+          settings.timezone,
+          settings.monitoringRunTime
+        ).toISOString(),
         schedulerHealth,
         schedulerHealthNote,
       },

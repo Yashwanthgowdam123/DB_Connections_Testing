@@ -36,6 +36,7 @@ export async function POST(
     executionType: 'manual',
     timeoutMs: settings.monitoringTimeoutMs,
     timezone: settings.timezone,
+    monitoringRunTime: settings.monitoringRunTime,
   });
 
   return NextResponse.json({ outcome });

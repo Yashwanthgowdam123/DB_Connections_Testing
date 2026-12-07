@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   CalendarClock,
   Info,
+  Mail,
   Play,
   RefreshCw,
 } from 'lucide-react';
@@ -24,6 +25,9 @@ interface SchedulerStatusResponse {
   lastScheduledExecution: SchedulerRunDTO | null;
   lastSuccessfulExecution: SchedulerRunDTO | null;
   nextExpectedExecutionAt: string;
+  nextDailyReportAt?: string;
+  monitoringRunTime?: string;
+  dailyReportTime?: string;
   projectsDueCount: number;
   overdueCount: number;
   overdueProjects: Array<{
@@ -33,6 +37,7 @@ interface SchedulerStatusResponse {
     healthStatus: HealthStatus;
   }>;
   timezone: string;
+  dailyReportSenderConfigured?: boolean;
   runs: SchedulerRunDTO[];
 }
 
@@ -41,6 +46,7 @@ export default function SchedulerPage() {
   const [data, setData] = React.useState<SchedulerStatusResponse | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [runningMode, setRunningMode] = React.useState<'due' | 'all' | null>(null);
+  const [sendingReport, setSendingReport] = React.useState(false);
 
   const loadStatus = React.useCallback(async () => {
     try {
@@ -85,6 +91,23 @@ export default function SchedulerPage() {
     }
   };
 
+  const handleSendDailyReport = async () => {
+    setSendingReport(true);
+    try {
+      const res = await apiFetch('/api/monitor/report', { method: 'POST' });
+      const json = await res.json();
+      if (!res.ok) {
+        toast.error(json.error ?? 'Failed to send daily summary report.');
+        return;
+      }
+      toast.success(json.message ?? 'Daily summary report sent to administrator email.');
+    } catch {
+      toast.error('Unable to deliver daily summary report.');
+    } finally {
+      setSendingReport(false);
+    }
+  };
+
   const tz = data?.timezone ?? 'Asia/Kolkata';
 
   return (
@@ -93,7 +116,21 @@ export default function SchedulerPage() {
       lastExecutionAt={data?.lastExecution?.startedAt}
       timezone={tz}
       headerAction={
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={sendingReport || runningMode !== null || loading}
+            onClick={() => void handleSendDailyReport()}
+          >
+            {sendingReport ? (
+              <RefreshCw className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Mail className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{sendingReport ? 'Sending Report...' : 'Send Daily Report'}</span>
+          </Button>
           <Button
             type="button"
             variant="outline"
@@ -178,12 +215,17 @@ export default function SchedulerPage() {
 
             <Card>
               <CardContent className="p-5">
-                <p className="text-xs text-slate-500 dark:text-slate-400">Next Expected Dispatch (08:17 IST)</p>
-                <p className="mt-1.5 text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                  {formatTimestamp(data?.nextExpectedExecutionAt, tz)}
-                </p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                  GitHub cron: <code className="font-mono">47 2 * * *</code> (UTC)
+                <p className="text-xs text-slate-500 dark:text-slate-400">Next Scheduled Windows</p>
+                <div className="mt-1.5 space-y-1 text-xs">
+                  <p className="font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                    Checks ({data?.monitoringRunTime ?? '02:00'}): {formatTimestamp(data?.nextExpectedExecutionAt, tz)}
+                  </p>
+                  <p className="font-medium tabular-nums text-slate-700 dark:text-slate-300">
+                    Report ({data?.dailyReportTime ?? '08:00'}): {formatTimestamp(data?.nextDailyReportAt, tz)}
+                  </p>
+                </div>
+                <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  Editable in Settings · {tz}
                 </p>
               </CardContent>
             </Card>
@@ -352,9 +394,14 @@ export default function SchedulerPage() {
           <div className="space-y-1">
             <p>
               Automated scheduling uses <code className="font-mono">.github/workflows/supabase-monitor.yml</code>{' '}
-              configured for daily dispatch at 08:17 AM IST (<code className="font-mono">47 2 * * *</code> UTC).
-              Scheduled execution status above reflects only verified runs received by{' '}
-              <code className="font-mono">POST /api/monitor/run</code>.
+              polling every 30 minutes (<code className="font-mono">0,30 * * * *</code> UTC) so the backend executes
+              due project checks at <strong>{data?.monitoringRunTime ?? '02:00'}</strong> and sends the daily overall
+              summary report at <strong>{data?.dailyReportTime ?? '08:00'}</strong> ({tz}) to{' '}
+              <code className="font-mono">ADMIN_EMAIL</code> via{' '}
+              <code className="font-mono">
+                {data?.dailyReportSenderConfigured ? 'RESEND_FROM_ReportEMAIL' : 'RESEND_FROM_EMAIL (fallback until RESEND_FROM_ReportEMAIL is set)'}
+              </code>
+              . You can adjust both timings anytime in <strong>Settings</strong>.
             </p>
             <p>
               Keep your GitHub repository <strong>private</strong> because GitHub automatically disables

@@ -5,6 +5,7 @@ export const MONITORING_FREQUENCIES = ['twice_weekly', 'every_two_days', 'daily'
 export const THEME_OPTIONS = ['light', 'dark', 'system'] as const;
 
 export const TABLE_NAME_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]{0,62}$/;
+export const TIME_HHMM_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const emailOtpRequestSchema = z.object({
   email: z.string().trim().email('Please enter a valid email address.').max(254),
@@ -116,6 +117,16 @@ export const settingsUpdateSchema = z.object({
         return false;
       }
     }, 'Invalid IANA timezone identifier.')
+    .optional(),
+  monitoringRunTime: z
+    .string()
+    .trim()
+    .regex(TIME_HHMM_REGEX, 'Monitoring check time must use 24-hour HH:MM format.')
+    .optional(),
+  dailyReportTime: z
+    .string()
+    .trim()
+    .regex(TIME_HHMM_REGEX, 'Daily report time must use 24-hour HH:MM format.')
     .optional(),
   theme: z.enum(THEME_OPTIONS).optional(),
 });
