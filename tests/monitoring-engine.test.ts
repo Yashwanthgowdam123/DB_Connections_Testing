@@ -18,11 +18,10 @@ vi.mock('@/lib/supabase/server', () => ({
       const filters: Array<(row: Record<string, unknown>) => boolean> = [];
       let op: 'select' | 'insert' | 'update' | 'delete' | 'upsert' = 'select';
       let payload: Record<string, unknown> | null = null;
-      let isHead = false;
+      let isProbe = false;
 
       const builder: Record<string, unknown> = {
-        select(_cols?: string, opts?: { head?: boolean }) {
-          if (opts?.head) isHead = true;
+        select() {
           return builder;
         },
         insert(data: Record<string, unknown>) {
@@ -59,7 +58,8 @@ vi.mock('@/lib/supabase/server', () => ({
         order() {
           return builder;
         },
-        limit() {
+        limit(rows?: number) {
+          if (rows === 0) isProbe = true;
           return builder;
         },
         async maybeSingle() {
@@ -76,7 +76,7 @@ vi.mock('@/lib/supabase/server', () => ({
       };
 
       async function exec(): Promise<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null; status?: number }> {
-        if (isHead && table === 'app_settings') {
+        if (isProbe && table === 'app_settings') {
           if (dbState.selfCheckShouldFail) {
             return {
               data: null,
@@ -259,4 +259,34 @@ describe('Monitoring error classification & batch execution', () => {
     expect(result.selfMonitoringHealthy).toBe(false);
     expect(result.projectsChecked).toBe(1);
   });
+
+  it('preserves PostgREST 404 missing-table errors as config_error instead of treating them as healthy', async () => {
+    const { createClient } = await import('@supabase/supabase-js');
+    const client = createClient('https://exampleproj.supabase.co', 'anon-key-placeholder-1234567890', {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        fetch: async (_input, init) => {
+          expect(init?.method ?? 'GET').toBe('GET');
+          return new Response(
+            JSON.stringify({
+              code: 'PGRST205',
+              details: null,
+              hint: null,
+              message: "Could not find the table 'public.random_missing_table' in the schema cache",
+            }),
+            {
+              status: 404,
+              headers: { 'Content-Type': 'application/json' },
+            }
+          );
+        },
+      },
+    });
+
+    const { error, status } = await client.from('random_missing_table').select('*').limit(0);
+    const classified = classifyMonitoringResult({ error, httpStatus: status });
+    expect(classified.status).toBe('config_error');
+    expect(classified.errorCode).toBe('PGRST205');
+  });
 });
+

@@ -149,8 +149,8 @@ async function runSingleReadOnlyProbe(
   const client = createMonitoredSupabaseClient(projectUrl, apiKey, timeoutMs);
   const { error, status } = await client
     .from(monitoringTable)
-    .select('*', { head: true })
-    .limit(1);
+    .select('*')
+    .limit(0);
   const responseTimeMs = Math.max(1, Math.round(performance.now() - start));
 
   return {
@@ -219,8 +219,8 @@ export async function executeProjectHealthCheck(
       const probeStart = performance.now();
       const { error, status } = await appSupabase
         .from(project.monitoring_table || 'app_settings')
-        .select('*', { head: true })
-        .limit(1);
+        .select('*')
+        .limit(0);
       responseTimeMs = Math.max(1, Math.round(performance.now() - probeStart));
 
       const classified = classifyMonitoringResult({ error, httpStatus: status });

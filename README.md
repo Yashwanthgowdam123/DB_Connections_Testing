@@ -14,7 +14,7 @@ A secure, production-ready web application for centrally managing multiple Supab
   - Mandatory TOTP authenticator enrollment & verification (`otpauth`) with replay prevention and single-use hashed recovery codes
   - Server-side opaque HTTP-only sessions (`SameSite`, `Secure`, `Partitioned` on HTTPS) and session-bound CSRF validation
 - **Credential Encryption**: AES-256-GCM with unique random 12-byte IVs, auth-tag verification, and HKDF domain-separated keys derived from `ENCRYPTION_KEY`
-- **Monitoring Engine**: Executes non-destructive read-only `HEAD` queries (`select('*', { head: true }).limit(1)`) against an existing table in each project, including automatic **Application Database** self-monitoring
+- **Monitoring Engine**: Executes non-destructive zero-row read-only queries (`select('*').limit(0)`) against an existing table in each project, including automatic **Application Database** self-monitoring
 - **Automated Scheduling**: GitHub Actions daily dispatcher at `08:17 AM IST` (`47 2 * * *` UTC) calling `POST /api/monitor/run`
 
 ---
@@ -190,7 +190,7 @@ Every future login requires both Email OTP and TOTP verification.
 
 ## 12. Selecting an Existing Monitoring Table
 
-- Choose a lightweight existing table (e.g., `profiles`, `settings`, `posts`, or a public reference table) that allows `SELECT` / `HEAD` queries for the `anon` role.
+- Choose a lightweight existing table (e.g., `profiles`, `settings`, `posts`, or a public reference table) that allows `SELECT` queries for the `anon` role.
 - This monitor never creates tables, functions, triggers, or extensions in external monitored databases and never inserts, updates, or deletes rows.
 - If all tables in a project enforce strict RLS blocking `anon`, you can optionally supply the project's service role key and check **Enable service role fallback only when anon query is blocked by RLS**.
 

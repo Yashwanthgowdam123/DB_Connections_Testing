@@ -65,8 +65,8 @@ export async function POST(
     const start = performance.now();
     const { error: probeError, status } = await supabase
       .from(table)
-      .select('*', { head: true })
-      .limit(1);
+      .select('*')
+      .limit(0);
     const responseTimeMs = Math.max(1, Math.round(performance.now() - start));
     const classified = classifyMonitoringResult({ error: probeError, httpStatus: status });
 
