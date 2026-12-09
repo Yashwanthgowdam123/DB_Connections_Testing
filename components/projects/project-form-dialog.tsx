@@ -52,6 +52,8 @@ export function ProjectFormDialog({
   const [testResult, setTestResult] = React.useState<{
     status: HealthStatus;
     responseTimeMs: number | null;
+    totalRecords?: number | null;
+    monitoringTable?: string;
     errorMessage: string | null;
   } | null>(null);
 
@@ -120,7 +122,11 @@ export function ProjectFormDialog({
 
       setTestResult(data.result);
       if (data.result.status === 'healthy') {
-        toast.success(`Connection verified (${data.result.responseTimeMs} ms).`);
+        const countLabel =
+          typeof data.result.totalRecords === 'number'
+            ? ` · ${data.result.totalRecords.toLocaleString()} total record(s)`
+            : '';
+        toast.success(`Connection verified (${data.result.responseTimeMs} ms)${countLabel}.`);
       } else {
         toast.warning(data.result.errorMessage ?? `Check returned ${data.result.status}.`);
       }
@@ -406,8 +412,8 @@ export function ProjectFormDialog({
 
         {testResult && (
           <div className="rounded-md border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs flex items-start justify-between gap-4 bg-slate-50 dark:bg-slate-950">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
+            <div className="space-y-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <StatusIndicator status={testResult.status} />
                 {testResult.responseTimeMs !== null && (
                   <span className="font-mono tabular-nums text-slate-500">
@@ -415,6 +421,20 @@ export function ProjectFormDialog({
                   </span>
                 )}
               </div>
+              {testResult.status === 'healthy' && (
+                <p className="text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
+                  Table{' '}
+                  <span className="font-mono">
+                    {testResult.monitoringTable || monitoringTable.trim()}
+                  </span>
+                  :{' '}
+                  {typeof testResult.totalRecords === 'number'
+                    ? `${testResult.totalRecords.toLocaleString()} total ${
+                        testResult.totalRecords === 1 ? 'record' : 'records'
+                      }`
+                    : 'Query succeeded (exact row count unavailable)'}
+                </p>
+              )}
               {testResult.errorMessage && (
                 <p className="text-slate-600 dark:text-slate-300">{testResult.errorMessage}</p>
               )}

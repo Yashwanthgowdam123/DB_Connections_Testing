@@ -63,9 +63,9 @@ export async function POST(
   if (project.is_system) {
     const table = bodyData.monitoringTable ?? project.monitoring_table ?? 'app_settings';
     const start = performance.now();
-    const { error: probeError, status } = await supabase
+    const { error: probeError, status, count } = await supabase
       .from(table)
-      .select('*')
+      .select('*', { count: 'exact' })
       .limit(0);
     const responseTimeMs = Math.max(1, Math.round(performance.now() - start));
     const classified = classifyMonitoringResult({ error: probeError, httpStatus: status });
@@ -74,6 +74,13 @@ export async function POST(
       result: {
         status: classified.status,
         responseTimeMs,
+        totalRecords:
+          classified.status === 'healthy' &&
+          typeof count === 'number' &&
+          Number.isFinite(count)
+            ? count
+            : null,
+        monitoringTable: table,
         errorCode: classified.errorCode,
         errorMessage: classified.errorMessage,
       },
@@ -90,6 +97,7 @@ export async function POST(
   }
 
   let apiKey: string | null = null;
+  let fallbackKey: string | null = null;
   try {
     if (bodyData.apiKey && bodyData.apiKey.length >= 20) {
       apiKey = bodyData.apiKey;
@@ -99,15 +107,32 @@ export async function POST(
       return NextResponse.json({ error: 'No API key configured for this project.' }, { status: 400 });
     }
 
-    const result = await testAdHocConnection({
+    const targetTable = bodyData.monitoringTable || project.monitoring_table;
+    let result = await testAdHocConnection({
       projectUrl: urlValidation.normalizedUrl,
       apiKey,
-      monitoringTable: bodyData.monitoringTable || project.monitoring_table,
+      monitoringTable: targetTable,
       timeoutMs: settings.monitoringTimeoutMs,
     });
+
+    if (
+      !bodyData.apiKey &&
+      result.status === 'permission_denied' &&
+      project.use_service_role_fallback &&
+      project.encrypted_service_role_key
+    ) {
+      fallbackKey = decryptSecret(project.encrypted_service_role_key, 'project-credentials-v1');
+      result = await testAdHocConnection({
+        projectUrl: urlValidation.normalizedUrl,
+        apiKey: fallbackKey,
+        monitoringTable: targetTable,
+        timeoutMs: settings.monitoringTimeoutMs,
+      });
+    }
 
     return NextResponse.json({ result });
   } finally {
     apiKey = null;
+    fallbackKey = null;
   }
 }

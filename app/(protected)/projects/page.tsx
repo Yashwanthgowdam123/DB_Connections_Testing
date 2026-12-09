@@ -70,6 +70,16 @@ function ProjectsPageInner() {
   const [deleteTarget, setDeleteTarget] = React.useState<SupabaseProjectDTO | null>(null);
   const [deleting, setDeleting] = React.useState(false);
   const [busyProjectId, setBusyProjectId] = React.useState<string | null>(null);
+  const [lastTestByProject, setLastTestByProject] = React.useState<
+    Record<
+      string,
+      {
+        totalRecords: number | null;
+        responseTimeMs: number | null;
+        monitoringTable: string;
+      }
+    >
+  >({});
 
   const loadData = React.useCallback(async () => {
     setError(null);
@@ -168,8 +178,32 @@ function ProjectsPageInner() {
         return;
       }
       if (data.result.status === 'healthy') {
-        toast.success(`${project.name}: connection verified (${data.result.responseTimeMs} ms).`);
+        const table = data.result.monitoringTable || project.monitoringTable;
+        const totalRecords =
+          typeof data.result.totalRecords === 'number' ? data.result.totalRecords : null;
+        setLastTestByProject((prev) => ({
+          ...prev,
+          [project.id]: {
+            totalRecords,
+            responseTimeMs: data.result.responseTimeMs ?? null,
+            monitoringTable: table,
+          },
+        }));
+        const countPart =
+          totalRecords !== null
+            ? ` · ${totalRecords.toLocaleString()} total ${
+                totalRecords === 1 ? 'record' : 'records'
+              } in ${table}`
+            : '';
+        toast.success(
+          `${project.name}: connection verified (${data.result.responseTimeMs} ms)${countPart}.`
+        );
       } else {
+        setLastTestByProject((prev) => {
+          const next = { ...prev };
+          delete next[project.id];
+          return next;
+        });
         toast.warning(
           `${project.name}: ${data.result.errorMessage ?? data.result.status}`
         );
@@ -442,6 +476,19 @@ function ProjectsPageInner() {
                                 {project.isSystem ? 'Self-monitored' : project.projectUrl} ·{' '}
                                 {project.monitoringTable}
                               </div>
+                              {lastTestByProject[project.id] && (
+                                <div className="mt-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                                  Test passed:{' '}
+                                  {lastTestByProject[project.id].totalRecords !== null
+                                    ? `${lastTestByProject[project.id].totalRecords!.toLocaleString()} total ${
+                                        lastTestByProject[project.id].totalRecords === 1
+                                          ? 'record'
+                                          : 'records'
+                                      }`
+                                    : 'verified'}{' '}
+                                  ({lastTestByProject[project.id].responseTimeMs ?? '—'} ms)
+                                </div>
+                              )}
                             </td>
                             <td className="py-3.5 px-3 text-slate-600 dark:text-slate-300 font-mono">
                               {project.accountEmail ?? '—'}

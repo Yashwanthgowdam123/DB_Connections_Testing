@@ -288,9 +288,9 @@ describe('Monitoring error classification & batch execution', () => {
     expect(result.projectsChecked).toBe(1);
   });
 
-  it('preserves PostgREST 404 missing-table errors as config_error instead of treating them as healthy', async () => {
+  it('preserves PostgREST 404 missing-table errors as config_error and parses exact totalRecords with limit(0)', async () => {
     const { createClient } = await import('@supabase/supabase-js');
-    const client = createClient('https://exampleproj.supabase.co', 'anon-key-placeholder-1234567890', {
+    const missingClient = createClient('https://exampleproj.supabase.co', 'anon-key-placeholder-1234567890', {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
       global: {
         fetch: async (_input, init) => {
@@ -311,10 +311,39 @@ describe('Monitoring error classification & batch execution', () => {
       },
     });
 
-    const { error, status } = await client.from('random_missing_table').select('*').limit(0);
+    const { error, status, count: missingCount } = await missingClient
+      .from('random_missing_table')
+      .select('*', { count: 'exact' })
+      .limit(0);
     const classified = classifyMonitoringResult({ error, httpStatus: status });
     expect(classified.status).toBe('config_error');
     expect(classified.errorCode).toBe('PGRST205');
+    expect(missingCount).toBeNull();
+
+    const healthyClient = createClient('https://exampleproj.supabase.co', 'anon-key-placeholder-1234567890', {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        fetch: async (_input, init) => {
+          expect(init?.method ?? 'GET').toBe('GET');
+          const headers = new Headers(init?.headers);
+          expect(headers.get('prefer')).toContain('count=exact');
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+              'Content-Range': '*/157',
+            },
+          });
+        },
+      },
+    });
+
+    const { error: okError, status: okStatus, count: totalRecords } = await healthyClient
+      .from('profiles')
+      .select('*', { count: 'exact' })
+      .limit(0);
+    expect(classifyMonitoringResult({ error: okError, httpStatus: okStatus }).status).toBe('healthy');
+    expect(totalRecords).toBe(157);
   });
 
   it('schedules project checks and daily reports using configurable times and timezone', async () => {

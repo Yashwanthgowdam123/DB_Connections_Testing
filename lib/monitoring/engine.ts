@@ -162,19 +162,27 @@ async function runSingleReadOnlyProbe(
   projectUrl: string,
   apiKey: string,
   monitoringTable: string,
-  timeoutMs: number
+  timeoutMs: number,
+  options: { includeCount?: boolean } = {}
 ) {
   const start = performance.now();
   const client = createMonitoredSupabaseClient(projectUrl, apiKey, timeoutMs);
-  const { error, status } = await client
-    .from(monitoringTable)
-    .select('*')
-    .limit(0);
+  const query = options.includeCount
+    ? client.from(monitoringTable).select('*', { count: 'exact' }).limit(0)
+    : client.from(monitoringTable).select('*').limit(0);
+  const { error, status, count } = await query;
   const responseTimeMs = Math.max(1, Math.round(performance.now() - start));
+  const classification = classifyMonitoringResult({ error, httpStatus: status });
 
   return {
-    classification: classifyMonitoringResult({ error, httpStatus: status }),
+    classification,
     responseTimeMs,
+    totalRecords:
+      classification.status === 'healthy' &&
+      typeof count === 'number' &&
+      Number.isFinite(count)
+        ? count
+        : null,
   };
 }
 
@@ -186,20 +194,25 @@ export async function testAdHocConnection(params: {
 }): Promise<{
   status: HealthStatus;
   responseTimeMs: number | null;
+  totalRecords: number | null;
+  monitoringTable: string;
   errorCode: string | null;
   errorMessage: string | null;
 }> {
   const timeoutMs = params.timeoutMs ?? 8000;
   try {
-    const { classification, responseTimeMs } = await runSingleReadOnlyProbe(
+    const { classification, responseTimeMs, totalRecords } = await runSingleReadOnlyProbe(
       params.projectUrl,
       params.apiKey,
       params.monitoringTable,
-      timeoutMs
+      timeoutMs,
+      { includeCount: true }
     );
     return {
       status: classification.status,
       responseTimeMs,
+      totalRecords,
+      monitoringTable: params.monitoringTable,
       errorCode: classification.errorCode,
       errorMessage: classification.errorMessage,
     };
@@ -208,6 +221,8 @@ export async function testAdHocConnection(params: {
     return {
       status: classified.status,
       responseTimeMs: null,
+      totalRecords: null,
+      monitoringTable: params.monitoringTable,
       errorCode: classified.errorCode,
       errorMessage: classified.errorMessage,
     };
