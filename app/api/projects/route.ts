@@ -33,6 +33,8 @@ export function mapProjectToDTO(
     isSystem: Boolean(row.is_system),
     healthStatus: row.monitoring_enabled ? row.health_status : 'disabled',
     lastResponseTimeMs: row.last_response_time_ms,
+    lastRecordCount:
+      typeof row.last_record_count === 'number' ? row.last_record_count : null,
     lastCheckedAt: row.last_checked_at,
     lastSuccessfulAt: row.last_successful_at,
     nextExpectedAt: row.next_expected_at,

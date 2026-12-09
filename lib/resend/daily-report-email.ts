@@ -14,6 +14,7 @@ export interface DailyReportProjectSummary {
   monitoringEnabled: boolean;
   healthStatus: HealthStatus;
   lastResponseTimeMs: number | null;
+  lastRecordCount?: number | null;
   lastCheckedAt: string | null;
   nextExpectedAt: string | null;
   lastErrorMessage: string | null;
@@ -150,8 +151,12 @@ export async function sendDailySummaryEmail(report: DailyOverallReportData): Pro
 
   textLines.push('', 'ALL MONITORED PROJECTS');
   for (const proj of report.projects) {
+    const recordsText =
+      typeof proj.lastRecordCount === 'number'
+        ? `${proj.lastRecordCount.toLocaleString()} records`
+        : '— records';
     textLines.push(
-      `- ${proj.name} | ${proj.accountLabel} | ${formatFrequencyLabel(proj.frequency)} | ${formatStatusLabel(proj.healthStatus)} | ${
+      `- ${proj.name} | ${proj.accountLabel} | ${formatFrequencyLabel(proj.frequency)} | ${formatStatusLabel(proj.healthStatus)} | ${recordsText} | ${
         proj.lastResponseTimeMs !== null ? `${proj.lastResponseTimeMs} ms` : '—'
       } | Last checked: ${formatTimestamp(proj.lastCheckedAt, report.timezone)} | Next: ${formatTimestamp(
         proj.nextExpectedAt,
@@ -163,6 +168,10 @@ export async function sendDailySummaryEmail(report: DailyOverallReportData): Pro
   const projectRowsHtml = report.projects
     .map((proj) => {
       const badge = getStatusBadgeColors(proj.healthStatus);
+      const recordsHtml =
+        typeof proj.lastRecordCount === 'number'
+          ? escapeHtml(proj.lastRecordCount.toLocaleString())
+          : '—';
       return `<tr>
         <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#0f172a;">
           <strong>${escapeHtml(proj.name)}</strong>${
@@ -183,6 +192,9 @@ export async function sendDailySummaryEmail(report: DailyOverallReportData): Pro
           };color:${badge.fg};border:1px solid ${badge.border};">
             ${escapeHtml(formatStatusLabel(proj.healthStatus))}
           </span>
+        </td>
+        <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:12px;font-family:monospace;color:#0f172a;text-align:right;">
+          ${recordsHtml}
         </td>
         <td style="padding:10px 12px;border-bottom:1px solid #e2e8f0;font-size:12px;font-family:monospace;color:#0f172a;text-align:right;">
           ${proj.lastResponseTimeMs !== null ? `${proj.lastResponseTimeMs} ms` : '—'}
@@ -315,6 +327,7 @@ export async function sendDailySummaryEmail(report: DailyOverallReportData): Pro
                       <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">Project</th>
                       <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">Frequency</th>
                       <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">Status</th>
+                      <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Records</th>
                       <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;text-align:right;">Latency</th>
                       <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">Last Checked</th>
                       <th style="padding:10px 12px;border-bottom:1px solid #e2e8f0;">Next Expected (${escapeHtml(report.monitoringRunTime)})</th>
@@ -323,7 +336,7 @@ export async function sendDailySummaryEmail(report: DailyOverallReportData): Pro
                   <tbody>
                     ${
                       projectRowsHtml ||
-                      `<tr><td colspan="6" style="padding:16px;text-align:center;font-size:12px;color:#64748b;">No projects registered yet.</td></tr>`
+                      `<tr><td colspan="7" style="padding:16px;text-align:center;font-size:12px;color:#64748b;">No projects registered yet.</td></tr>`
                     }
                   </tbody>
                 </table>

@@ -161,6 +161,7 @@ export async function GET(req: NextRequest) {
         completedAt: row.completed_at,
         executionDurationMs: row.execution_duration_ms,
         responseTimeMs: row.response_time_ms,
+        recordCount: typeof row.record_count === 'number' ? row.record_count : null,
         resultStatus: row.result_status as HealthStatus,
         errorCode: row.error_code,
         errorMessage: row.error_message,
@@ -200,6 +201,11 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const totalRecordsObserved = projectDTOs.reduce(
+      (sum, proj) => sum + (typeof proj.lastRecordCount === 'number' ? proj.lastRecordCount : 0),
+      0
+    );
+
     const summary: DashboardSummaryDTO = {
       counts: {
         totalAccounts: (accounts ?? []).length,
@@ -211,6 +217,7 @@ export async function GET(req: NextRequest) {
         attentionProjects: attentionProjects.length,
         successfulChecks,
         failedChecks,
+        totalRecordsObserved,
       },
       metrics: {
         averageResponseTimeMs,
@@ -227,6 +234,7 @@ export async function GET(req: NextRequest) {
       availabilityTrend,
       recentExecutions,
       attentionProjects,
+      projectRecordCounts: projectDTOs,
       timezone: settings.timezone,
     };
 

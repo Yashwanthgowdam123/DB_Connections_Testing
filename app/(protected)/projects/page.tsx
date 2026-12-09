@@ -225,7 +225,15 @@ function ProjectsPageInner() {
         return;
       }
       if (data.outcome.status === 'healthy') {
-        toast.success(`${project.name}: healthy (${data.outcome.responseTimeMs} ms).`);
+        const countPart =
+          typeof data.outcome.recordCount === 'number'
+            ? ` · ${data.outcome.recordCount.toLocaleString()} ${
+                data.outcome.recordCount === 1 ? 'record' : 'records'
+              }`
+            : '';
+        toast.success(
+          `${project.name}: healthy (${data.outcome.responseTimeMs} ms${countPart}).`
+        );
       } else {
         toast.warning(
           `${project.name}: ${data.outcome.errorMessage ?? data.outcome.status}`
@@ -444,6 +452,7 @@ function ProjectsPageInner() {
                           </button>
                         </th>
                         <th className="py-3 px-3">Monitoring</th>
+                        <th className="py-3 px-3 text-right">Records</th>
                         <th className="py-3 px-3 text-right">
                           <button
                             type="button"
@@ -503,6 +512,15 @@ function ProjectsPageInner() {
                             </td>
                             <td className="py-3.5 px-3 text-slate-700 dark:text-slate-300">
                               {project.monitoringEnabled ? 'Enabled' : 'Disabled'}
+                            </td>
+                            <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                              {(() => {
+                                const displayCount =
+                                  lastTestByProject[project.id]?.totalRecords ?? project.lastRecordCount;
+                                return typeof displayCount === 'number'
+                                  ? displayCount.toLocaleString()
+                                  : '—';
+                              })()}
                             </td>
                             <td className="py-3.5 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                               {formatDurationMs(project.lastResponseTimeMs)}

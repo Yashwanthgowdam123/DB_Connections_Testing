@@ -129,7 +129,7 @@ export async function GET(req: NextRequest) {
     if (accountProjectIds.length === 0) {
       if (format === 'csv') {
         return new NextResponse(
-          'Execution ID,Project Name,Account Email,Execution Type,Started At,Completed At,Execution Duration (ms),Response Time (ms),Result Status,Error Code,Error Message,Retry Count\n',
+          'Execution ID,Project Name,Account Email,Execution Type,Started At,Completed At,Execution Duration (ms),Response Time (ms),Record Count,Result Status,Error Code,Error Message,Retry Count\n',
           { headers: CSV_SECURITY_HEADERS }
         );
       }
@@ -170,6 +170,7 @@ export async function GET(req: NextRequest) {
       'Completed At',
       'Execution Duration (ms)',
       'Response Time (ms)',
+      'Record Count',
       'Result Status',
       'Error Code',
       'Error Message',
@@ -187,6 +188,7 @@ export async function GET(req: NextRequest) {
         escapeCsvCell(row.completed_at),
         escapeCsvCell(row.execution_duration_ms),
         escapeCsvCell(row.response_time_ms),
+        escapeCsvCell(row.record_count),
         escapeCsvCell(row.result_status),
         escapeCsvCell(row.error_code),
         escapeCsvCell(row.error_message),
@@ -221,6 +223,7 @@ export async function GET(req: NextRequest) {
       completedAt: row.completed_at,
       executionDurationMs: row.execution_duration_ms,
       responseTimeMs: row.response_time_ms,
+      recordCount: typeof row.record_count === 'number' ? row.record_count : null,
       resultStatus: row.result_status as HealthStatus,
       errorCode: row.error_code,
       errorMessage: row.error_message,

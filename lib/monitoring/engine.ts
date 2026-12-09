@@ -32,6 +32,7 @@ export interface ProjectRow {
   is_system: boolean;
   health_status: HealthStatus;
   last_response_time_ms: number | null;
+  last_record_count?: number | null;
   last_checked_at: string | null;
   last_successful_at: string | null;
   next_expected_at: string | null;
@@ -47,6 +48,7 @@ export interface ProjectCheckOutcome {
   isSystem: boolean;
   status: HealthStatus;
   responseTimeMs: number | null;
+  recordCount: number | null;
   executionDurationMs: number;
   errorCode: string | null;
   errorMessage: string | null;
@@ -162,15 +164,14 @@ async function runSingleReadOnlyProbe(
   projectUrl: string,
   apiKey: string,
   monitoringTable: string,
-  timeoutMs: number,
-  options: { includeCount?: boolean } = {}
+  timeoutMs: number
 ) {
   const start = performance.now();
   const client = createMonitoredSupabaseClient(projectUrl, apiKey, timeoutMs);
-  const query = options.includeCount
-    ? client.from(monitoringTable).select('*', { count: 'exact' }).limit(0)
-    : client.from(monitoringTable).select('*').limit(0);
-  const { error, status, count } = await query;
+  const { error, status, count } = await client
+    .from(monitoringTable)
+    .select('*', { count: 'exact' })
+    .limit(0);
   const responseTimeMs = Math.max(1, Math.round(performance.now() - start));
   const classification = classifyMonitoringResult({ error, httpStatus: status });
 
@@ -205,8 +206,7 @@ export async function testAdHocConnection(params: {
       params.projectUrl,
       params.apiKey,
       params.monitoringTable,
-      timeoutMs,
-      { includeCount: true }
+      timeoutMs
     );
     return {
       status: classification.status,
@@ -246,15 +246,16 @@ export async function executeProjectHealthCheck(
   let errorCode: string | null = null;
   let errorMessage: string | null = null;
   let responseTimeMs: number | null = null;
+  let recordCount: number | null = null;
   let retryCount = 0;
 
   if (project.is_system) {
     try {
       const appSupabase = getAppSupabaseClient();
       const probeStart = performance.now();
-      const { error, status } = await appSupabase
+      const { error, status, count } = await appSupabase
         .from(project.monitoring_table || 'app_settings')
-        .select('*')
+        .select('*', { count: 'exact' })
         .limit(0);
       responseTimeMs = Math.max(1, Math.round(performance.now() - probeStart));
 
@@ -262,6 +263,10 @@ export async function executeProjectHealthCheck(
       finalStatus = classified.status;
       errorCode = classified.errorCode;
       errorMessage = classified.errorMessage;
+      recordCount =
+        classified.status === 'healthy' && typeof count === 'number' && Number.isFinite(count)
+          ? count
+          : null;
     } catch (err) {
       const classified = classifyMonitoringResult({ thrown: err });
       finalStatus = classified.status;
@@ -296,6 +301,7 @@ export async function executeProjectHealthCheck(
             errorCode = result.classification.errorCode;
             errorMessage = result.classification.errorMessage;
             responseTimeMs = result.responseTimeMs;
+            recordCount = result.totalRecords;
 
             if (!result.classification.retryable || attempt + 1 >= maxAttempts) {
               break;
@@ -305,6 +311,7 @@ export async function executeProjectHealthCheck(
             finalStatus = classified.status;
             errorCode = classified.errorCode;
             errorMessage = classified.errorMessage;
+            recordCount = null;
 
             if (!classified.retryable || attempt + 1 >= maxAttempts) {
               break;
@@ -338,11 +345,13 @@ export async function executeProjectHealthCheck(
             errorCode = fallbackResult.classification.errorCode;
             errorMessage = fallbackResult.classification.errorMessage;
             responseTimeMs = fallbackResult.responseTimeMs;
+            recordCount = fallbackResult.totalRecords;
           } catch (err) {
             const classified = classifyMonitoringResult({ thrown: err });
             finalStatus = classified.status;
             errorCode = classified.errorCode;
             errorMessage = classified.errorMessage;
+            recordCount = null;
           }
         }
       }
@@ -369,7 +378,7 @@ export async function executeProjectHealthCheck(
   try {
     const appSupabase = getAppSupabaseClient();
 
-    await appSupabase.from('monitoring_logs').insert({
+    const baseLogPayload = {
       project_id: project.id,
       scheduler_run_id: options.schedulerRunId ?? null,
       execution_type: options.executionType,
@@ -381,20 +390,48 @@ export async function executeProjectHealthCheck(
       error_code: errorCode,
       error_message: errorMessage,
       retry_count: retryCount,
+    };
+
+    const { error: logInsertError } = await appSupabase.from('monitoring_logs').insert({
+      ...baseLogPayload,
+      record_count: recordCount,
     });
 
-    await appSupabase
+    if (
+      logInsertError &&
+      (logInsertError.code === 'PGRST204' ||
+        logInsertError.code === '42703' ||
+        logInsertError.message?.includes('record_count'))
+    ) {
+      await appSupabase.from('monitoring_logs').insert(baseLogPayload);
+    }
+
+    const baseProjectUpdate = {
+      health_status: finalStatus,
+      last_response_time_ms: responseTimeMs,
+      last_checked_at: completedAt.toISOString(),
+      ...(finalStatus === 'healthy' ? { last_successful_at: completedAt.toISOString() } : {}),
+      next_expected_at: nextExpectedAt.toISOString(),
+      last_error_code: errorCode,
+      last_error_message: errorMessage,
+    };
+
+    const { error: projectUpdateError } = await appSupabase
       .from('supabase_projects')
       .update({
-        health_status: finalStatus,
-        last_response_time_ms: responseTimeMs,
-        last_checked_at: completedAt.toISOString(),
-        ...(finalStatus === 'healthy' ? { last_successful_at: completedAt.toISOString() } : {}),
-        next_expected_at: nextExpectedAt.toISOString(),
-        last_error_code: errorCode,
-        last_error_message: errorMessage,
+        ...baseProjectUpdate,
+        ...(finalStatus === 'healthy' ? { last_record_count: recordCount } : {}),
       })
       .eq('id', project.id);
+
+    if (
+      projectUpdateError &&
+      (projectUpdateError.code === 'PGRST204' ||
+        projectUpdateError.code === '42703' ||
+        projectUpdateError.message?.includes('last_record_count'))
+    ) {
+      await appSupabase.from('supabase_projects').update(baseProjectUpdate).eq('id', project.id);
+    }
   } catch {
     // If Application Database itself is unavailable, surface the failure cleanly to caller
   }
@@ -405,6 +442,7 @@ export async function executeProjectHealthCheck(
     isSystem: project.is_system,
     status: finalStatus,
     responseTimeMs,
+    recordCount,
     executionDurationMs,
     errorCode,
     errorMessage,

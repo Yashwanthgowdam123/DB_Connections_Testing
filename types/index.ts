@@ -48,6 +48,7 @@ export interface SupabaseProjectDTO {
   isSystem: boolean;
   healthStatus: HealthStatus;
   lastResponseTimeMs: number | null;
+  lastRecordCount: number | null;
   lastCheckedAt: string | null;
   lastSuccessfulAt: string | null;
   nextExpectedAt: string | null;
@@ -69,6 +70,7 @@ export interface MonitoringLogDTO {
   completedAt: string;
   executionDurationMs: number;
   responseTimeMs: number | null;
+  recordCount: number | null;
   resultStatus: HealthStatus;
   errorCode: string | null;
   errorMessage: string | null;
@@ -126,6 +128,7 @@ export interface DashboardSummaryDTO {
     attentionProjects: number;
     successfulChecks: number;
     failedChecks: number;
+    totalRecordsObserved: number;
   };
   metrics: {
     averageResponseTimeMs: number | null;
@@ -145,5 +148,6 @@ export interface DashboardSummaryDTO {
   }>;
   recentExecutions: MonitoringLogDTO[];
   attentionProjects: SupabaseProjectDTO[];
+  projectRecordCounts: SupabaseProjectDTO[];
   timezone: string;
 }

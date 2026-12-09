@@ -14,7 +14,7 @@ A secure, production-ready web application for centrally managing multiple Supab
   - Mandatory TOTP authenticator enrollment & verification (`otpauth`) with replay prevention and single-use hashed recovery codes
   - Server-side opaque HTTP-only sessions (`SameSite`, `Secure`, `Partitioned` on HTTPS) and session-bound CSRF validation
 - **Credential Encryption**: AES-256-GCM with unique random 12-byte IVs, auth-tag verification, and HKDF domain-separated keys derived from `ENCRYPTION_KEY`
-- **Monitoring Engine**: Executes non-destructive zero-row read-only queries (`select('*').limit(0)` for scheduled checks, and `select('*', { count: 'exact' }).limit(0)` during connection tests to report total table records) against an existing table in each project, including automatic **Application Database** self-monitoring
+- **Monitoring Engine**: Executes non-destructive zero-row read-only queries (`select('*', { count: 'exact' }).limit(0)`) across connection tests, manual runs ("Run All Checks"), and scheduled GitHub Actions runs against an existing table in each project (including automatic **Application Database** self-monitoring) and stores each observed table record count in PostgreSQL for dashboard, history, and daily email summaries
 - **Automated Scheduling & Daily Summary**: GitHub Actions polls every 30 minutes (`0,30 * * * *` UTC) and the backend dispatches due project checks and daily overall summary email reports (`RESEND_FROM_ReportEMAIL`) at the exact times configured by the administrator in **Settings**
 
 ---

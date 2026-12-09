@@ -87,6 +87,8 @@ export async function buildDailyOverallSummary(
     monitoringEnabled: proj.monitoring_enabled,
     healthStatus: proj.health_status,
     lastResponseTimeMs: proj.last_response_time_ms,
+    lastRecordCount:
+      typeof proj.last_record_count === 'number' ? proj.last_record_count : null,
     lastCheckedAt: proj.last_checked_at,
     nextExpectedAt: proj.next_expected_at,
     lastErrorMessage: proj.last_error_message,

@@ -35,6 +35,7 @@ create table if not exists public.supabase_projects (
   is_system boolean not null default false,
   health_status text not null default 'pending',
   last_response_time_ms integer,
+  last_record_count integer,
   last_checked_at timestamptz,
   last_successful_at timestamptz,
   next_expected_at timestamptz,
@@ -57,7 +58,8 @@ create table if not exists public.supabase_projects (
     'pending'
   )),
   constraint chk_supabase_projects_system_or_account check (is_system = true or account_id is not null),
-  constraint chk_supabase_projects_response_time check (last_response_time_ms is null or last_response_time_ms >= 0)
+  constraint chk_supabase_projects_response_time check (last_response_time_ms is null or last_response_time_ms >= 0),
+  constraint chk_supabase_projects_record_count check (last_record_count is null or last_record_count >= 0)
 );
 
 create unique index if not exists idx_supabase_projects_single_system
@@ -112,6 +114,7 @@ create table if not exists public.monitoring_logs (
   completed_at timestamptz not null,
   execution_duration_ms integer not null,
   response_time_ms integer,
+  record_count integer,
   result_status text not null,
   error_code text,
   error_message text,
@@ -131,6 +134,7 @@ create table if not exists public.monitoring_logs (
   )),
   constraint chk_monitoring_logs_duration check (execution_duration_ms >= 0),
   constraint chk_monitoring_logs_response check (response_time_ms is null or response_time_ms >= 0),
+  constraint chk_monitoring_logs_record_count check (record_count is null or record_count >= 0),
   constraint chk_monitoring_logs_retry check (retry_count >= 0)
 );
 
@@ -216,6 +220,10 @@ create table if not exists public.app_settings (
   constraint chk_app_settings_theme check (theme in ('light', 'dark', 'system'))
 );
 
+alter table public.supabase_projects
+  add column if not exists last_record_count integer;
+alter table public.monitoring_logs
+  add column if not exists record_count integer;
 alter table public.app_settings
   add column if not exists monitoring_run_time text not null default '02:00';
 alter table public.app_settings

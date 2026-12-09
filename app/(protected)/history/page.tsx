@@ -276,6 +276,7 @@ function HistoryPageInner() {
                         <th className="py-3 px-3">Project</th>
                         <th className="py-3 px-3">Type</th>
                         <th className="py-3 px-3">Result</th>
+                        <th className="py-3 px-3 text-right">Records</th>
                         <th className="py-3 px-3 text-right">Response</th>
                         <th className="py-3 px-3 text-right">Duration</th>
                         <th className="py-3 px-3 text-right">Retries</th>
@@ -310,6 +311,11 @@ function HistoryPageInner() {
                           </td>
                           <td className="py-3 px-3">
                             <StatusIndicator status={log.resultStatus} />
+                          </td>
+                          <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
+                            {typeof log.recordCount === 'number'
+                              ? log.recordCount.toLocaleString()
+                              : '—'}
                           </td>
                           <td className="py-3 px-3 text-right font-mono tabular-nums text-slate-700 dark:text-slate-300">
                             {formatDurationMs(log.responseTimeMs)}

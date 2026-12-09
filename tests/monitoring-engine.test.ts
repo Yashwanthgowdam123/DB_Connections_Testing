@@ -9,7 +9,12 @@ const dbState = {
   schedulerRuns: [] as Array<Record<string, unknown>>,
   settings: [{ id: 1, default_monitoring_frequency: 'twice_weekly', monitoring_timeout_ms: 2000, history_retention_days: 90, timezone: 'Asia/Kolkata', theme: 'light', updated_at: new Date().toISOString() }] as Array<Record<string, unknown>>,
   selfCheckShouldFail: false,
-  externalBehaviorByUrl: new Map<string, { error: { message: string; code?: string } | null; status: number }>(),
+  selfCheckCount: 1 as number | null,
+  observedSelectOptions: [] as Array<unknown>,
+  externalBehaviorByUrl: new Map<
+    string,
+    { error: { message: string; code?: string } | null; status: number; count?: number | null }
+  >(),
   simulateActiveLockConflict: false,
   sentReportEmails: [] as Array<{ from: string; to: string[]; subject: string; text: string; html: string }>,
 };
@@ -34,7 +39,8 @@ vi.mock('@/lib/supabase/server', () => ({
       let isProbe = false;
 
       const builder: Record<string, unknown> = {
-        select() {
+        select(_columns?: string, options?: { count?: string }) {
+          if (options) dbState.observedSelectOptions.push(options);
           return builder;
         },
         insert(data: Record<string, unknown>) {
@@ -92,16 +98,17 @@ vi.mock('@/lib/supabase/server', () => ({
         },
       };
 
-      async function exec(): Promise<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null; status?: number }> {
+      async function exec(): Promise<{ data: Record<string, unknown>[] | null; error: { code?: string; message?: string } | null; status?: number; count?: number | null }> {
         if (isProbe && table === 'app_settings') {
           if (dbState.selfCheckShouldFail) {
             return {
               data: null,
               error: { code: '503', message: 'Application database unavailable' },
               status: 503,
+              count: null,
             };
           }
-          return { data: null, error: null, status: 200 };
+          return { data: null, error: null, status: 200, count: dbState.selfCheckCount };
         }
 
         if (op === 'insert' && payload && table === 'scheduler_runs') {
@@ -153,12 +160,13 @@ vi.mock('@/lib/supabase/external', () => ({
   createMonitoredSupabaseClient: (projectUrl: string) => ({
     from() {
       return {
-        select() {
+        select(_columns?: string, options?: { count?: string }) {
+          if (options) dbState.observedSelectOptions.push(options);
           return {
             limit: async () => {
               const behavior = dbState.externalBehaviorByUrl.get(projectUrl);
-              if (!behavior) return { error: null, status: 200 };
-              return behavior;
+              if (!behavior) return { error: null, status: 200, count: 0 };
+              return { count: behavior.count ?? null, ...behavior };
             },
           };
         },
@@ -174,6 +182,8 @@ describe('Monitoring error classification & batch execution', () => {
     dbState.logs = [];
     dbState.schedulerRuns = [];
     dbState.selfCheckShouldFail = false;
+    dbState.selfCheckCount = 1;
+    dbState.observedSelectOptions = [];
     dbState.simulateActiveLockConflict = false;
     dbState.externalBehaviorByUrl.clear();
     dbState.sentReportEmails = [];
@@ -253,10 +263,12 @@ describe('Monitoring error classification & batch execution', () => {
     dbState.externalBehaviorByUrl.set('https://healthyproj.supabase.co', {
       error: null,
       status: 200,
+      count: 42,
     });
     dbState.externalBehaviorByUrl.set('https://brokenproj.supabase.co', {
       error: { message: 'Could not find the table', code: 'PGRST205' },
       status: 404,
+      count: null,
     });
 
     const result = await runMonitoringBatch({ executionType: 'manual', forceAll: true });
@@ -266,6 +278,42 @@ describe('Monitoring error classification & batch execution', () => {
     expect(result.projectsChecked).toBe(3); // Application Database + 2 external
     expect(result.successfulChecks).toBe(2);
     expect(result.failedChecks).toBe(1);
+
+    // Ensure count: 'exact' query was used across both self and external checks
+    expect(
+      dbState.observedSelectOptions.filter(
+        (opt) => typeof opt === 'object' && opt !== null && (opt as { count?: string }).count === 'exact'
+      ).length
+    ).toBeGreaterThanOrEqual(3);
+
+    const healthyProj = dbState.projects.find((p) => p.name === 'Healthy Project');
+    expect(healthyProj?.last_record_count).toBe(42);
+    const healthyLog = dbState.logs.find((l) => l.project_id === healthyProj?.id);
+    expect(healthyLog?.record_count).toBe(42);
+
+    const brokenProj = dbState.projects.find((p) => p.name === 'Missing Table Project');
+    expect(brokenProj?.last_record_count).toBeUndefined();
+    const brokenLog = dbState.logs.find((l) => l.project_id === brokenProj?.id);
+    expect(brokenLog?.record_count).toBeNull();
+
+    // Also verify scheduled runs store record counts using the exact same query
+    dbState.observedSelectOptions = [];
+    if (healthyProj) {
+      healthyProj.next_expected_at = new Date(Date.now() - 60_000).toISOString();
+    }
+    dbState.externalBehaviorByUrl.set('https://healthyproj.supabase.co', {
+      error: null,
+      status: 200,
+      count: 99,
+    });
+    const scheduledResult = await runMonitoringBatch({ executionType: 'scheduled', forceAll: false });
+    expect(scheduledResult.ok).toBe(true);
+    expect(healthyProj?.last_record_count).toBe(99);
+    expect(
+      dbState.observedSelectOptions.some(
+        (opt) => typeof opt === 'object' && opt !== null && (opt as { count?: string }).count === 'exact'
+      )
+    ).toBe(true);
   });
 
   it('rejects duplicate concurrent scheduler runs with 409 conflict', async () => {
