@@ -393,20 +393,25 @@ export default function SchedulerPage() {
           <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" aria-hidden="true" />
           <div className="space-y-1">
             <p>
-              Automated scheduling uses <code className="font-mono">.github/workflows/supabase-monitor.yml</code>{' '}
-              polling every 30 minutes (<code className="font-mono">0,30 * * * *</code> UTC) so the backend executes
-              due project checks at <strong>{data?.monitoringRunTime ?? '02:00'}</strong> and sends the daily overall
-              summary report at <strong>{data?.dailyReportTime ?? '08:00'}</strong> ({tz}) to{' '}
-              <code className="font-mono">ADMIN_EMAIL</code> via{' '}
+              Automated scheduling runs every 60 seconds in-process on persistent Node.js deployments, and via{' '}
+              <code className="font-mono">.github/workflows/supabase-monitor.yml</code> polling every 15 minutes at
+              off-peak minutes (<code className="font-mono">3,18,33,48 * * * *</code> UTC) so checks run at{' '}
+              <strong>{data?.monitoringRunTime ?? '02:00'}</strong> and the daily summary report sends at{' '}
+              <strong>{data?.dailyReportTime ?? '08:00'}</strong> ({tz}) to <code className="font-mono">ADMIN_EMAIL</code>{' '}
+              via{' '}
               <code className="font-mono">
-                {data?.dailyReportSenderConfigured ? 'RESEND_FROM_ReportEMAIL' : 'RESEND_FROM_EMAIL (fallback until RESEND_FROM_ReportEMAIL is set)'}
+                {data?.dailyReportSenderConfigured
+                  ? 'RESEND_FROM_ReportEMAIL'
+                  : 'RESEND_FROM_EMAIL (fallback until RESEND_FROM_ReportEMAIL is set)'}
               </code>
               . You can adjust both timings anytime in <strong>Settings</strong>.
             </p>
             <p>
-              Keep your GitHub repository <strong>private</strong> because GitHub automatically disables
-              scheduled workflows in inactive public repositories after 60 days. Daily monitoring
-              frequency is recommended for projects requiring more frequent activity.
+              For exact-minute execution on serverless hosts (avoiding GitHub Actions free-runner queue jitter), you may
+              optionally configure an external cron service to call{' '}
+              <code className="font-mono">GET</code> or <code className="font-mono">POST /api/monitor/run</code> with{' '}
+              <code className="font-mono">Authorization: Bearer CRON_SECRET</code>. Keep your GitHub repository{' '}
+              <strong>private</strong> so scheduled workflows stay active.
             </p>
           </div>
         </div>

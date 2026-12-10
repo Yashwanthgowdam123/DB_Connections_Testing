@@ -2,9 +2,9 @@ name: Supabase Health Monitor
 
 on:
   schedule:
-    # Runs every 30 minutes (:00 and :30) so backend can execute checks & daily report
-    # at the exact monitoringRunTime and dailyReportTime configured in Website Settings
-    - cron: '0,30 * * * *'
+    # Runs every 15 minutes at off-peak minutes (:03, :18, :33, :48) to avoid GitHub's :00/:30 queue congestion
+    # and dispatch checks & daily summary reports near the exact times configured in Website Settings
+    - cron: '3,18,33,48 * * * *'
   workflow_dispatch:
     inputs:
       action:
@@ -61,6 +61,9 @@ jobs:
           set -euo pipefail
           response_file="$(mktemp)"
           http_code=$(curl -sS -o "$response_file" -w "%{http_code}" \
+            --retry 3 \
+            --retry-delay 5 \
+            --retry-all-errors \
             --max-time 90 \
             -X POST \
             -H "Authorization: Bearer ${CRON_SECRET}" \

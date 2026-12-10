@@ -66,6 +66,14 @@ vi.mock('@/lib/supabase/server', () => ({
           filters.push((r) => r[col] === val);
           return builder;
         },
+        is(col: string, val: unknown) {
+          filters.push((r) => (r[col] ?? null) === val);
+          return builder;
+        },
+        in(col: string, vals: unknown[]) {
+          filters.push((r) => vals.includes(r[col]));
+          return builder;
+        },
         neq(col: string, val: unknown) {
           filters.push((r) => r[col] !== val);
           return builder;
@@ -519,6 +527,54 @@ describe('Monitoring error classification & batch execution', () => {
     expect(dbState.sentReportEmails[0].subject).toContain('1 Attention / 1 Healthy');
     expect(dbState.sentReportEmails[0].text).toContain('Staging DB');
     expect(dbState.sentReportEmails[0].text).toContain('Requiring Attention: 1');
+  });
+
+  it('dispatches monitoring at configured check time, sends report once at configured report time, and prevents duplicates', async () => {
+    const { dispatchScheduledAutoTasks } = await import('@/lib/monitoring/dispatcher');
+
+    dbState.settings[0] = {
+      id: 1,
+      default_monitoring_frequency: 'daily',
+      monitoring_timeout_ms: 2000,
+      history_retention_days: 90,
+      timezone: 'Asia/Kolkata',
+      monitoring_run_time: '02:00',
+      daily_report_time: '08:00',
+      last_daily_report_date: null,
+      theme: 'light',
+      updated_at: new Date().toISOString(),
+    };
+
+    // 02:03 AM IST on Dec 10, 2026 -> checks run, report waits for 08:00 AM IST
+    const twoAmIst = new Date('2026-12-09T20:33:00.000Z');
+    const first = await dispatchScheduledAutoTasks(twoAmIst);
+    expect(first.ok).toBe(true);
+    expect(first.checksTriggered).toBe(true);
+    expect(first.reportTriggered).toBe(false);
+    expect(dbState.sentReportEmails).toHaveLength(0);
+    for (const run of dbState.schedulerRuns) {
+      run.started_at = twoAmIst.toISOString();
+    }
+
+    // 07:45 AM IST on Dec 10, 2026 -> neither reruns checks nor sends report early
+    const beforeEightAmIst = new Date('2026-12-10T02:15:00.000Z');
+    const mid = await dispatchScheduledAutoTasks(beforeEightAmIst);
+    expect(mid.checksTriggered).toBe(false);
+    expect(mid.reportTriggered).toBe(false);
+
+    // 08:03 AM IST on Dec 10, 2026 -> report sends once
+    const eightAmIst = new Date('2026-12-10T02:33:00.000Z');
+    const reportPass = await dispatchScheduledAutoTasks(eightAmIst);
+    expect(reportPass.ok).toBe(true);
+    expect(reportPass.checksTriggered).toBe(false);
+    expect(reportPass.reportTriggered).toBe(true);
+    expect(dbState.sentReportEmails).toHaveLength(1);
+
+    // 08:18 AM IST on Dec 10, 2026 -> duplicate report suppressed
+    const repeatPass = await dispatchScheduledAutoTasks(new Date('2026-12-10T02:48:00.000Z'));
+    expect(repeatPass.checksTriggered).toBe(false);
+    expect(repeatPass.reportTriggered).toBe(false);
+    expect(dbState.sentReportEmails).toHaveLength(1);
   });
 });
 

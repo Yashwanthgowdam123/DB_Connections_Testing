@@ -2,14 +2,49 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getEnvConfig, getEnvReadiness } from '@/lib/env';
 import { requireApiSession } from '@/lib/auth/session';
 import { constantTimeEqualStrings } from '@/lib/crypto/tokens';
-import {
-  hasScheduledMonitorRunToday,
-  sendDailyOverallSummaryReport,
-} from '@/lib/monitoring/daily-report';
-import { getApplicationSettings, runMonitoringBatch } from '@/lib/monitoring/engine';
-import { getLocalDateKey, isDailyScheduleDue } from '@/lib/monitoring/schedule';
+import { sendDailyOverallSummaryReport } from '@/lib/monitoring/daily-report';
+import { dispatchScheduledAutoTasks } from '@/lib/monitoring/dispatcher';
+import { runMonitoringBatch } from '@/lib/monitoring/engine';
 
 export const maxDuration = 60;
+
+export async function GET(req: NextRequest) {
+  const readiness = getEnvReadiness();
+  if (!readiness.configured) {
+    return NextResponse.json(
+      { ok: false, error: 'Application environment configuration is incomplete.' },
+      { status: 503 }
+    );
+  }
+
+  const authHeader = req.headers.get('authorization');
+  if (!authHeader || !authHeader.toLowerCase().startsWith('bearer ')) {
+    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const token = authHeader.slice(7).trim();
+  const { cronSecret } = getEnvConfig();
+  if (!token || !constantTimeEqualStrings(token, cronSecret)) {
+    return NextResponse.json({ ok: false, error: 'Unauthorized' }, { status: 401 });
+  }
+
+  const result = await dispatchScheduledAutoTasks();
+  return NextResponse.json(
+    {
+      ok: result.ok,
+      action: 'auto',
+      checksTriggered: result.checksTriggered,
+      reportTriggered: result.reportTriggered,
+      timezone: result.timezone,
+      monitoringRunTime: result.monitoringRunTime,
+      dailyReportTime: result.dailyReportTime,
+      ...(result.monitorResult ? { monitorResult: result.monitorResult } : {}),
+      ...(result.dailyReport ? { dailyReport: result.dailyReport } : {}),
+      message: result.message,
+    },
+    { status: result.statusCode }
+  );
+}
 
 export async function POST(req: NextRequest) {
   const readiness = getEnvReadiness();
@@ -49,82 +84,21 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'auto') {
-      const now = new Date();
-      const settings = await getApplicationSettings();
-      const todayKey = getLocalDateKey(now, settings.timezone);
-      const ranMonitorToday = await hasScheduledMonitorRunToday(settings.timezone, now);
-
-      const shouldRunChecks = isDailyScheduleDue({
-        now,
-        timeZone: settings.timezone,
-        targetTimeHHMM: settings.monitoringRunTime,
-        alreadyRanToday: ranMonitorToday,
-      });
-
-      const shouldSendReport = isDailyScheduleDue({
-        now,
-        timeZone: settings.timezone,
-        targetTimeHHMM: settings.dailyReportTime,
-        alreadyRanToday: settings.lastDailyReportDate === todayKey,
-      });
-
-      if (!shouldRunChecks && !shouldSendReport) {
-        return NextResponse.json({
-          ok: true,
-          action: 'auto',
-          checksTriggered: false,
-          reportTriggered: false,
-          timezone: settings.timezone,
-          monitoringRunTime: settings.monitoringRunTime,
-          dailyReportTime: settings.dailyReportTime,
-          message: 'No scheduled monitoring or daily report tasks due in this time window.',
-        });
-      }
-
-      let monitorResult: Awaited<ReturnType<typeof runMonitoringBatch>> | null = null;
-      if (shouldRunChecks) {
-        monitorResult = await runMonitoringBatch({
-          executionType: 'scheduled',
-          forceAll: false,
-        });
-      }
-
-      let dailyReport:
-        | { sent: boolean; recipient?: string; hasDedicatedReportSender?: boolean; error?: string }
-        | undefined;
-      if (shouldSendReport) {
-        dailyReport = await sendDailyOverallSummaryReport();
-      }
-
-      const overallOk =
-        (!monitorResult || monitorResult.ok) && (!dailyReport || dailyReport.sent);
-      const statusCode =
-        monitorResult && !monitorResult.ok
-          ? monitorResult.status
-          : dailyReport && !dailyReport.sent
-            ? 502
-            : 200;
-
+      const dispatch = await dispatchScheduledAutoTasks();
       return NextResponse.json(
         {
-          ok: overallOk,
+          ok: dispatch.ok,
           action: 'auto',
-          checksTriggered: shouldRunChecks,
-          reportTriggered: shouldSendReport,
-          ...(monitorResult ? { monitorResult } : {}),
-          ...(dailyReport ? { dailyReport } : {}),
-          message: [
-            monitorResult ? monitorResult.message : null,
-            dailyReport
-              ? dailyReport.sent
-                ? `Daily report sent to ${dailyReport.recipient}.`
-                : `Daily report failed: ${dailyReport.error}`
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' '),
+          checksTriggered: dispatch.checksTriggered,
+          reportTriggered: dispatch.reportTriggered,
+          timezone: dispatch.timezone,
+          monitoringRunTime: dispatch.monitoringRunTime,
+          dailyReportTime: dispatch.dailyReportTime,
+          ...(dispatch.monitorResult ? { monitorResult: dispatch.monitorResult } : {}),
+          ...(dispatch.dailyReport ? { dailyReport: dispatch.dailyReport } : {}),
+          message: dispatch.message,
         },
-        { status: statusCode }
+        { status: dispatch.statusCode }
       );
     }
 

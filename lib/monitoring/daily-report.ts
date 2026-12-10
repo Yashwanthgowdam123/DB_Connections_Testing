@@ -195,15 +195,81 @@ export async function markDailyReportSentForDate(localDateKey: string): Promise<
   }
 }
 
+export async function claimDailyReportForDate(
+  localDateKey: string
+): Promise<{ claimed: boolean; previousDate: string | null }> {
+  try {
+    const supabase = getAppSupabaseClient();
+    const { data: current, error: readErr } = await supabase
+      .from('app_settings')
+      .select('last_daily_report_date')
+      .eq('id', 1)
+      .maybeSingle();
+
+    if (readErr) {
+      return { claimed: true, previousDate: null };
+    }
+
+    const previousDate =
+      typeof current?.last_daily_report_date === 'string'
+        ? current.last_daily_report_date
+        : null;
+
+    if (previousDate === localDateKey) {
+      return { claimed: false, previousDate };
+    }
+
+    let query = supabase
+      .from('app_settings')
+      .update({ last_daily_report_date: localDateKey })
+      .eq('id', 1);
+
+    query =
+      previousDate === null
+        ? query.is('last_daily_report_date', null)
+        : query.eq('last_daily_report_date', previousDate);
+
+    const { data: updated, error: updateErr } = await query.select('id').maybeSingle();
+    if (updateErr) {
+      return { claimed: true, previousDate: null };
+    }
+
+    return { claimed: Boolean(updated), previousDate };
+  } catch {
+    return { claimed: true, previousDate: null };
+  }
+}
+
+export async function releaseDailyReportClaim(
+  localDateKey: string,
+  previousDate: string | null
+): Promise<void> {
+  try {
+    const supabase = getAppSupabaseClient();
+    await supabase
+      .from('app_settings')
+      .update({ last_daily_report_date: previousDate })
+      .eq('id', 1)
+      .eq('last_daily_report_date', localDateKey);
+  } catch {
+    // ignore cleanup error
+  }
+}
+
 export async function sendDailyOverallSummaryReport(options?: {
   latestRunOverride?: LatestRunSummaryInput | null;
   degradedReason?: string | null;
+  enforceDailyLock?: boolean;
 }): Promise<{
   sent: boolean;
+  skippedDuplicate?: boolean;
   recipient?: string;
   hasDedicatedReportSender?: boolean;
   error?: string;
 }> {
+  let claimedKey: string | null = null;
+  let previousClaimDate: string | null = null;
+
   try {
     const { getLocalDateKey } = await import('@/lib/monitoring/schedule');
     let report: DailyOverallReportData;
@@ -237,9 +303,22 @@ export async function sendDailyOverallSummaryReport(options?: {
       };
     }
 
+    const reportDateKey = getLocalDateKey(new Date(report.generatedAt), report.timezone);
+    if (options?.enforceDailyLock) {
+      const claim = await claimDailyReportForDate(reportDateKey);
+      if (!claim.claimed) {
+        return {
+          sent: true,
+          skippedDuplicate: true,
+        };
+      }
+      claimedKey = reportDateKey;
+      previousClaimDate = claim.previousDate;
+    }
+
     const result = await sendDailySummaryEmail(report);
-    if (result.sent) {
-      await markDailyReportSentForDate(getLocalDateKey(new Date(report.generatedAt), report.timezone));
+    if (result.sent && !options?.enforceDailyLock) {
+      await markDailyReportSentForDate(reportDateKey);
     }
     return {
       sent: result.sent,
@@ -247,6 +326,9 @@ export async function sendDailyOverallSummaryReport(options?: {
       hasDedicatedReportSender: result.hasDedicatedReportSender,
     };
   } catch (err) {
+    if (claimedKey) {
+      await releaseDailyReportClaim(claimedKey, previousClaimDate);
+    }
     return {
       sent: false,
       error: sanitizeErrorMessage(err),

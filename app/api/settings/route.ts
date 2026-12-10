@@ -11,7 +11,12 @@ import {
   verifyTotpCode,
 } from '@/lib/auth/totp';
 import { getApplicationSettings } from '@/lib/monitoring/engine';
-import { calculateNextExpectedCheck } from '@/lib/monitoring/schedule';
+import {
+  calculateNextExpectedCheck,
+  getZonedParts,
+  makeDateInTimeZone,
+  parseTimeHHMM,
+} from '@/lib/monitoring/schedule';
 import { getAppSupabaseClient } from '@/lib/supabase/server';
 import { settingsUpdateSchema } from '@/lib/validation/schemas';
 import type { MonitoringFrequency } from '@/types';
@@ -96,6 +101,26 @@ export async function PATCH(req: NextRequest) {
 
     if (Object.keys(updates).length === 0) {
       return NextResponse.json({ error: 'No settings fields provided.' }, { status: 400 });
+    }
+
+    const currentSettings = await getApplicationSettings();
+    if (parsed.data.dailyReportTime !== undefined || parsed.data.timezone !== undefined) {
+      const nextTz = parsed.data.timezone ?? currentSettings.timezone;
+      const nextReportTime = parsed.data.dailyReportTime ?? currentSettings.dailyReportTime;
+      const now = new Date();
+      const local = getZonedParts(now, nextTz);
+      const { hour, minute } = parseTimeHHMM(nextReportTime);
+      const todayNewTarget = makeDateInTimeZone(
+        local.year,
+        local.month,
+        local.day,
+        hour,
+        minute,
+        nextTz
+      );
+      if (todayNewTarget.getTime() > now.getTime()) {
+        updates.last_daily_report_date = null;
+      }
     }
 
     const supabase = getAppSupabaseClient();

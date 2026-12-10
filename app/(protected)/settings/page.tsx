@@ -285,7 +285,8 @@ export default function SettingsPage() {
                     />
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       Daily summary email is sent to <code className="font-mono">ADMIN_EMAIL</code> at this time.
-                      Use <code className="font-mono">:00</code> or <code className="font-mono">:30</code> for exact cron alignment.
+                      Use <code className="font-mono">:00</code>, <code className="font-mono">:15</code>,{' '}
+                      <code className="font-mono">:30</code>, or <code className="font-mono">:45</code> for cron alignment.
                     </p>
                   </div>
                 </div>
